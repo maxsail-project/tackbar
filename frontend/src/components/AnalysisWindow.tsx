@@ -78,6 +78,8 @@ interface AnalysisWindowProps {
   onRangeChange: (requestedRange: AnalysisWindowRange) => void
   onManeuverSelect?: (event: DisplayManeuver) => void
   onSessionStartSelect?: (start: InferredSessionStart) => void
+  /** Seek to a selected race's Start, after its window was requested (#239). */
+  onRaceStartSelect?: (start: { time: number }, raceWindow: AnalysisWindowRange) => void
 }
 
 export function formatAnalysisWindowDuration(durationMilliseconds: number) {
@@ -474,6 +476,7 @@ export default function AnalysisWindow({
   onRangeChange,
   onManeuverSelect = () => undefined,
   onSessionStartSelect = () => undefined,
+  onRaceStartSelect = () => undefined,
 }: AnalysisWindowProps) {
   const [pointerSelection, setPointerSelection] = useState<TemporalPointerSelection | null>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
@@ -681,9 +684,10 @@ export default function AnalysisWindow({
           <AnalysisWindowRaceSelect
             options={raceOptions}
             selectedLabel={activeRaceLabel}
-            onSelectRace={({ race }) => {
+            onSelectRace={({ race, window: raceWindow }) => {
               setSelectedRace({ label: race.label, startTime: race.startTime, endTime: race.endTime })
               onRangeChange(race.window)
+              onRaceStartSelect({ time: race.startTime }, raceWindow)
             }}
             onSelectAll={() => requestAnalysisWindowReset(availableRange, changeRangeClearingRace)}
           />

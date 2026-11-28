@@ -1126,12 +1126,12 @@ export function SessionViewer({
     setIsPlaying(true)
   }
 
-  function scrubTo(nextPlaybackTime: number) {
-    if (windowStart === null || windowEnd === null) return
+  function scrubTo(nextPlaybackTime: number, range: AnalysisWindowRange | null = analysisWindow) {
+    if (range === null) return
     const nextReplay = selectReplayTime(
       nextPlaybackTime,
-      windowStart,
-      windowEnd,
+      range.start,
+      range.end,
     )
     setIsPlaying(nextReplay.isPlaying)
     playbackTimeRef.current = nextReplay.playbackTime
@@ -1155,8 +1155,10 @@ export function SessionViewer({
     revealMapIfNeeded(mapPanelRef.current, { reducedMotion: prefersReducedMotion() })
   }
 
-  function selectSessionStart(start: { time: number }) {
-    scrubTo(start.time)
+  // `seekWindow` is the window being committed in the same event, when it differs from the
+  // rendered one (race selection, #239).
+  function selectSessionStart(start: { time: number }, seekWindow = analysisWindow) {
+    scrubTo(start.time, seekWindow)
     mapFocusRequestIdRef.current += 1
     const navigation = createSessionStartNavigation(start.time, mapFocusRequestIdRef.current)
     setMapFocusRequest(navigation.focusRequest)
@@ -1383,6 +1385,7 @@ export function SessionViewer({
         maneuvers={timelineManeuvers}
         sessionStarts={canReplay && availableRange !== null ? sessionStarts : []}
         onSessionStartSelect={selectSessionStart}
+        onRaceStartSelect={selectSessionStart}
         sessionRaces={sessionRaces}
         hasComparison={comparisonActivityId !== null}
         {...createAnalysisWindowSummaryMetrics(

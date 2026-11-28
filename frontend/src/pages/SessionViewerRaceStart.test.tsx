@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+// Race selection positions the replay at the race Start (#239), through the real
+// page, Analysis Window and map focus wiring; only the MapLibre canvas is replaced.
+import { act, type ComponentProps, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../api/tackbarApi'
+import type TrackMapComponent from '../components/TrackMap'
+import type { SharedSessionDetail } from '../types/session'
+import { SessionViewer } from './SessionViewerPage'
+
+const map = vi.hoisted(() => ({
+  easeTo: vi.fn(),
+  playbackTime: Number.NaN,
+}))
+
+vi.mock('react-map-gl/maplibre', async () => {
+  const { forwardRef, useImperativeHandle } = await import('react')
+  return {
+    default: forwardRef(function MockMap(props: { children: ReactNode }, ref) {
+      useImperativeHandle(ref, () => ({
+        getLayer: () => undefined,
+        getBearing: () => 0,
+        getContainer: () => ({ clientHeight: 400 }),
+        getMap: () => ({
+          touchZoomRotate: { disableRotation: vi.fn() },
+          keyboard: { disableRotation: vi.fn() },
+        }),
+        jumpTo: vi.fn(),
+        fitBounds: vi.fn(),
+        easeTo: map.easeTo,
+        stop: vi.fn(),
+      }))
+      return <div data-map>{props.children}</div>
+    }),
+    Source: ({ children }: { children: ReactNode }) => <>{children}</>,
+    Layer: () => null,
+    Marker: ({ children }: { children: ReactNode }) => <>{children}</>,
+    Popup: () => null,
+  }
+})
+vi.mock('../components/TrackMap', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/TrackMap')>()
+  return {
+    ...actual,
+    default: (props: ComponentProps<typeof TrackMapComponent>) => {
+      map.playbackTime = props.playbackTime
+      return <actual.default {...props} />
+    },
+  }
+})
+vi.mock('../components/SessionShare', () => ({
+  SessionViewerHeader: () => null,
+  SessionSummaryHeading: () => null,
+  SessionSharePanel: () => null,
+}))
+vi.mock('../api/tackbarApi', () => ({
+  getActivityTrackForAccess: vi.fn(),
+  getActivityManeuversForAccess: vi.fn(),
+  getSessionForAccess: vi.fn(),
+  getSessionRaceTimerEventsForAccess: vi.fn(),
+  getSessionCoursesForAccess: vi.fn(),
+  createTemporarySessionShare: vi.fn(),
+  ActivityTrackNotFoundError: class extends Error {},
+  ActivityManeuverAnalyticsNotFoundError: class extends Error {},
+  SessionNotFoundError: class extends Error {},
+  TemporaryAccessExpiredError: class extends Error {},
+  TemporaryAccessNotFoundError: class extends Error {},
+  TemporaryAccessUnavailableError: class extends Error {},
+}))
+
+const origin = Date.UTC(2031, 0, 1, 10)
+const at = (seconds: number) => origin + seconds * 1_000
+const longitude = (seconds: number) => seconds / 100_000
+const GUN_1 = 400
+const GUN_2 = 800
+
+/** Recorded seconds per Activity, 1 Hz; `a` is the Primary. */
+let recorded: Record<'a' | 'b', (second: number) => boolean>
+
+const session: SharedSessionDetail = {
+  start_time: new Date(at(0)).toISOString(),
+  end_time: new Date(at(900)).toISOString(),
+  session_access_expires_at: new Date(at(86_400)).toISOString(),
+  location_label: null,
+  location_country: null,
+  historical_conditions: null,
+  sailor_count: 2,
+  activities: ['a', 'b'].map((id) => ({
+    id,
+    source: 'test',
+    device_name: 'Test device',
+    original_filename: `${id}.csv`,
+    start_time: new Date(at(0)).toISOString(),
+    end_time: new Date(at(900)).toISOString(),
+    sample_count: 901,
+    sailor: { name: id.toUpperCase(), display_label: `${id}@` },
+    boat: null,
+  })),
+}
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  recorded = { a: () => true, b: () => true }
+  map.easeTo.mockClear()
+  map.playbackTime = Number.NaN
+  vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+    activity_id: activityId,
+    samples: Array.from({ length: 901 }, (_, second) => second)
+      .filter(recorded[activityId as 'a' | 'b'])
+      .map((second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second),
+        dist: 0, sog: 5, cog: 90, hdg: 90, heel: null, trim: null,
+      })),
+  }))
+  vi.mocked(api.getActivityManeuversForAccess).mockImplementation(async (_access, activityId) => ({
+    activity_id: activityId, status: 'available', detector_mode: 'HIGH', signal_basis: ['hdg'], maneuvers: [],
+  }))
+  vi.mocked(api.getSessionCoursesForAccess).mockResolvedValue({ courses: [] })
+  vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: ['a', 'b'].map((id) => ({
+    activity_id: id,
+    race_timer_events: ([[GUN_1, 3], [500, 4], [GUN_2, 3], [880, 4]] as const)
+      .map(([second, type]) => ({ timestamp: new Date(at(second)).toISOString(), event_type: type })),
+    line_positions: [],
+  })) })
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+async function mountViewer(accessKind: 'original' | 'temporary' = 'original') {
+  const access = accessKind === 'original'
+    ? { kind: 'original' as const, token: 'test' }
+    : { kind: 'temporary' as const, token: 'test', expiresAt: new Date(Date.now() + 60_000).toISOString() }
+  await act(async () => root.render(<SessionViewer access={access} session={session} />))
+  await choose('My track', 'a')
+  await choose('Compare', '')
+}
+
+async function choose(label: string, value: string) {
+  const select = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
+  expect(select).not.toBeNull()
+  await act(async () => {
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Race"]')!.value
+const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-window__play-button')!
+const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
+
+describe('Race selection positions the replay at the race Start (#239)', () => {
+  it.each(['original', 'temporary'] as const)('seeks to the Start, focuses the Primary boat and keeps Rn, stopped, with %s access', async (accessKind) => {
+    await mountViewer(accessKind)
+    await act(async () => playButton().click())
+    expect(playButton().getAttribute('aria-pressed')).toBe('true')
+    map.easeTo.mockClear()
+
+    await choose('Race', 'R1')
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(raceValue()).toBe('R1')
+    expect(playButton().getAttribute('aria-pressed')).toBe('false')
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1)])
+
+    // The second race window starts after the current playback time: the seek must be
+    // clamped against the newly committed window, not the previous one.
+    await choose('Race', 'R2')
+    expect(map.playbackTime).toBe(at(GUN_2))
+    expect(raceValue()).toBe('R2')
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1), longitude(GUN_2)])
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="My track"]')!.value).toBe('a')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')!.value).toBe('')
+  })
+
+  it('seeks to the first instant of the clamped window when the available range starts after the Start (D2)', async () => {
+    recorded.b = (second) => second >= GUN_1 + 20
+    await mountViewer()
+    await choose('Compare', 'b')
+    // Leave the playback time later than R1 first, so keeping it inside would not pass.
+    await choose('Race', 'R2')
+    map.easeTo.mockClear()
+
+    await choose('Race', 'R1')
+    expect(map.playbackTime).toBe(at(GUN_1 + 20))
+    expect(raceValue()).toBe('R1')
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1 + 20)])
+  })
+
+  it('seeks but skips map focus when the Primary position is unavailable at the Start (D1)', async () => {
+    recorded.a = (second) => second < 350 || second > 450
+    await mountViewer()
+    map.easeTo.mockClear()
+
+    await choose('Race', 'R1')
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(raceValue()).toBe('R1')
+    expect(map.easeTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves All unchanged: full range, playback time kept, no map focus', async () => {
+    await mountViewer()
+    await choose('Race', 'R1')
+    map.easeTo.mockClear()
+
+    await choose('Race', 'all')
+    expect(raceValue()).toBe('all')
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(map.easeTo).not.toHaveBeenCalled()
+  })
+})
