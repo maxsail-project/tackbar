@@ -791,6 +791,10 @@ async function choose(label: string, activityId: string) {
 
 describe('Start fleet comparison (#250)', () => {
   it.each(['original', 'temporary'] as const)('keeps P/C until explicit Compare, then replaces only C on %s access', async (accessKind) => {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [startTimerActivity('a', start + 5_000)] })
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId, samples: startApproachSamples({ behindAtGun: 5, gun: start + 5_000 }),
+    }))
     await mountViewer(accessKind)
     await choose('Compare', 'b')
     const selected = () => [...container.querySelectorAll<HTMLSelectElement>('select')].map((select) => [select.getAttribute('aria-label'), select.value])

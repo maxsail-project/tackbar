@@ -3913,7 +3913,9 @@ input:focus-visible {
 .start-fleet__table .start-fleet__boat { text-align: left; font-weight: 600; }
 .start-fleet__label { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 button.start-fleet__label { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.start-fleet__boat > span:first-child:not(:only-child) { display: block; }
+.start-fleet__identity { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.start-fleet__role { flex: 0 0 0.8em; }
+.start-fleet__identity .start-fleet__label { min-width: 0; flex: 1; }
 .start-fleet .contextual-activity-affordance { overflow-wrap: anywhere; }
 /* All indicator rows stay visible; the wrapper still scrolls horizontally on narrow screens. */
 .start-analysis-detail .maneuver-event-table-wrap { max-height: none; }
