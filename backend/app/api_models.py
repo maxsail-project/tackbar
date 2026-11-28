@@ -37,17 +37,21 @@ class SharedSailorContextResponse(BaseModel):
     display_label: str
 
 
+class SharedBoatContextResponse(BaseModel):
+    name: str | None
+    sailing_class: str | None
+    sail_number: str | None
+
+
 class SharedActivityContextResponse(BaseModel):
     id: str
-    source: str
     device_name: str
     device_label: str | None = None
-    original_filename: str
     start_time: datetime
     end_time: datetime
     sample_count: int
     sailor: SharedSailorContextResponse
-    boat: BoatContextResponse | None
+    boat: SharedBoatContextResponse | None
 
 
 class SessionSummaryResponse(BaseModel):

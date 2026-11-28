@@ -10,9 +10,7 @@ import {
 function activity(overrides: Partial<SessionActivity> = {}): SessionActivity {
   return {
     id: 'activity-1',
-    source: 'vakaros',
     device_name: 'device',
-    original_filename: 'track.csv.gz',
     start_time: '2031-06-15T08:03:00Z',
     end_time: '2031-06-15T10:42:00Z',
     sample_count: 100,
@@ -21,7 +19,6 @@ function activity(overrides: Partial<SessionActivity> = {}): SessionActivity {
       display_label: 'sailor-a@',
     },
     boat: {
-      id: 'boat-1',
       name: 'Demo Boat A',
       sailing_class: 'Snipe',
       sail_number: 'DEMO-1001',
@@ -38,7 +35,6 @@ describe('Activity presentation labels', () => {
   it('falls back to Boat name', () => {
     expect(formatActivityIdentity(activity({
       boat: {
-        id: 'boat-1',
         name: 'Demo Boat A',
         sailing_class: null,
         sail_number: null,

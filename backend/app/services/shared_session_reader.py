@@ -64,7 +64,8 @@ class SharedSessionReader:
             sailor_count=len({activity.sailor.id for activity in detail.activities}),
             activities=[
                 SharedActivityContextResponse(
-                    **activity.model_dump(exclude={"sailor"}),
+                    **activity.model_dump(exclude={"sailor", "source", "original_filename", "boat"}),
+                    boat=(activity.boat.model_dump(exclude={"id"}) if activity.boat else None),
                     sailor=SharedSailorContextResponse(
                         name=activity.sailor.name,
                         display_label=activity.sailor.email.partition("@")[0] + "@",

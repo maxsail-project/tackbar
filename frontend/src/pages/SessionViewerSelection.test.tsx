@@ -124,9 +124,7 @@ const session: SharedSessionDetail = {
   sailor_count: 3,
   activities: ['a', 'b', 'c'].map((id) => ({
     id,
-    source: 'test',
     device_name: 'Test device',
-    original_filename: `${id}.csv`,
     start_time: new Date(start).toISOString(),
     end_time: new Date(start + 10_000).toISOString(),
     sample_count: 11,
@@ -1123,7 +1121,7 @@ describe('Viewer selected maneuver interactions', () => {
 
   it('shows Boat, Device and Sailor identities without hours in Summary', async () => {
     const visibleSession = { ...session, activities: session.activities.map((activity) => {
-      if (activity.id === 'a') return { ...activity, boat: { id: 'boat', name: null, sailing_class: 'ILCA 7', sail_number: null } }
+      if (activity.id === 'a') return { ...activity, boat: { name: null, sailing_class: 'ILCA 7', sail_number: null } }
       if (activity.id === 'b') return { ...activity, boat: null, device_label: 'Bow watch' }
       return { ...activity, boat: null, device_name: ' ', device_label: ' ' }
     }) }

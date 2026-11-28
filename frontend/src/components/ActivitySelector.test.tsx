@@ -5,9 +5,7 @@ import ActivitySelector from './ActivitySelector'
 
 const emailActivity: SessionActivity = {
   id: 'activity-full-id',
-  source: 'vakaros',
   device_name: '',
-  original_filename: 'track.csv.gz',
   start_time: '2031-06-15T08:03:00Z',
   end_time: '2031-06-15T10:42:00Z',
   sample_count: 100,

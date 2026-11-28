@@ -285,6 +285,10 @@ def test_public_api_returns_only_temporary_path_and_distinguishes_unavailable_st
 ) -> None:
     current_time = [NOW]
     service, _, _, _ = _runtime(temporary_directory, current_time)
+    activity = _activity()
+    activity["boat_id"] = "00000000-0000-0000-0000-000000000099"
+    _write_json(temporary_directory / "activities.json", [activity])
+    _write_json(temporary_directory / "boats.json", [{"id": activity["boat_id"], "name": "Demo", "sailing_class": "ILCA", "sail_number": "1"}])
     monkeypatch.setenv(DATA_DIR_ENVIRONMENT_VARIABLE, str(temporary_directory))
     monkeypatch.setattr("app.main._temporary_share_service", lambda: service)
 
@@ -305,6 +309,11 @@ def test_public_api_returns_only_temporary_path_and_distinguishes_unavailable_st
     }
     assert "session_access_expires_at" not in loaded.model_dump()
     assert loaded.activities[0].id == ACTIVITY_ID
+    assert set(loaded.activities[0].model_dump()) == {
+        "id", "device_name", "device_label", "start_time", "end_time",
+        "sample_count", "sailor", "boat",
+    }
+    assert loaded.activities[0].boat.model_dump() == {"name": "Demo", "sailing_class": "ILCA", "sail_number": "1"}
     assert loaded.sailor_count == 1
     assert loaded.activities[0].sailor.model_dump() == {
         "name": "Sailor", "display_label": "sailor@",

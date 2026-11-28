@@ -50,9 +50,7 @@ function readyAnalyticsState(activityId: string) {
 function sessionActivity(id: string, identity: string): SessionActivity {
   return {
     id,
-    source: 'test',
     device_name: 'Synthetic device',
-    original_filename: `${id}.csv.gz`,
     start_time: '2031-01-01T10:00:00Z',
     end_time: '2031-01-01T10:00:04Z',
     sample_count: 3,

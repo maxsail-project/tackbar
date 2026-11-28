@@ -266,6 +266,11 @@ def test_capability_session_exposes_active_subset_without_internal_id(monkeypatc
     }
     assert [item["id"] for item in response.json["activities"]] == [ACTIVITY_A]
     assert response.json["sailor_count"] == 1
+    assert set(response.json["activities"][0]) == {
+        "id", "device_name", "device_label", "start_time", "end_time",
+        "sample_count", "sailor", "boat",
+    }
+    assert set(response.json["activities"][0]["boat"]) == {"name", "sailing_class", "sail_number"}
     assert response.json["activities"][0]["sailor"] == {
         "name": "Active", "display_label": "active@",
     }
@@ -337,7 +342,7 @@ def test_shared_session_boat_metadata_respects_activity_sailor(
     assert [item["id"] for item in response.json["activities"]] == [ACTIVITY_A]
     activity = response.json["activities"][0]
     assert activity["boat"] == (
-        {"id": BOAT_ID, "name": "Demo", "sailing_class": None, "sail_number": None}
+        {"name": "Demo", "sailing_class": None, "sail_number": None}
         if visible else None
     )
     assert (root / "activities.json").read_bytes() == activities_before

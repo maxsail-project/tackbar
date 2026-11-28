@@ -10,7 +10,6 @@ export interface SailorContext {
 }
 
 export interface BoatContext {
-  id: string
   name: string | null
   sailing_class: string | null
   sail_number: string | null
@@ -18,10 +17,8 @@ export interface BoatContext {
 
 export interface SessionActivity {
   id: string
-  source: string
   device_name: string
   device_label?: string | null
-  original_filename: string
   start_time: string
   end_time: string
   sample_count: number

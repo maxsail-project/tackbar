@@ -88,9 +88,7 @@ const session: SharedSessionDetail = {
   sailor_count: 2,
   activities: ['a', 'b'].map((id) => ({
     id,
-    source: 'test',
     device_name: 'Test device',
-    original_filename: `${id}.csv`,
     start_time: new Date(at(0)).toISOString(),
     end_time: new Date(at(900)).toISOString(),
     sample_count: 901,
