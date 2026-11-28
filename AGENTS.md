@@ -41,7 +41,9 @@ modifying the first file**:
 1. Write the handoff with
    [the implementation handoff template](docs/workflows/implementation-handoff.md).
    State the branch choice and its reason under the branch strategy in
-   [Git, release and production safety](#git-release-and-production-safety).
+   [Git, release and production safety](#git-release-and-production-safety). Before
+   delegating, show the handoff in the session output, or save it where the person can
+   read it, so that it can be reviewed.
 2. Record the mechanism, model and effort, chosen under the model selection rule in
    [Issue-scoped continuous delivery mode](#issue-scoped-continuous-delivery-mode)
    (*Independence, model and effort*), which applies in both modes.
@@ -221,13 +223,17 @@ not review or accept its own work. The model recommended in the Issue or prompt 
 (`Recommended development model/tool`) is a reference, not a binding requirement. When an
 increment starts, the coordinating assistant checks current `main`, confirms the pending
 scope, chooses an available model and tool with proportionate effort, and records the
-choice before delegating. If scope and impact are still valid, it starts without asking
-for confirmation. If scope, impact, acceptance criteria or the human checkpoint change
-materially, it stops and presents a proposal for approval. A model fixed by an existing
-authorization stays binding until the product owner approves a change. Launch the
-implementation agent with the chosen model and reasoning effort set explicitly. The
-reconciliation records the model and effort actually used, or states that they could not
-be set or verified. If they cannot be set, stop and report rather than using defaults.
+choice before delegating. Prefer the lightest model and effort that fit the increment.
+Issues that are Ready, Low impact, with closed decisions and a precise delta normally need
+a light or medium model at medium effort; escalate for High impact, ambiguous scope or
+cross-cutting changes. Record the reason for any escalation. If scope and impact are still
+valid, it starts without asking for confirmation. If scope, impact, acceptance criteria or
+the human checkpoint change materially, it stops and presents a proposal for approval. A
+model fixed by an existing authorization stays binding until the product owner approves a
+change. Launch the implementation agent with the chosen model and reasoning effort set
+explicitly. The reconciliation records the model and effort actually used, or states that
+they could not be set or verified. If they cannot be set, stop and report rather than
+using defaults.
 
 **Stop conditions.** Stop and report on a CI failure, failing focused tests, a diff outside
 the approved scope, an unresolved product question, a Medium finding that needs new scope
