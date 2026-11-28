@@ -955,6 +955,15 @@ export function SessionViewer({
     ),
     [comparisonActivityId, comparisonTrack, effectiveTwd, primaryTrack, sessionRaces, sessionStartLines, sessionStarts],
   )
+  const startFleetTracks = useMemo(() => {
+    const tracks = new Map(contextualTracks)
+    // Selected tracks use the same ready-state evidence as the P/C summary.
+    tracks.delete(primaryActivityId)
+    if (comparisonActivityId) tracks.delete(comparisonActivityId)
+    if (primaryTrack) tracks.set(primaryActivityId, primaryTrack)
+    if (comparisonTrack && comparisonActivityId) tracks.set(comparisonActivityId, comparisonTrack)
+    return tracks
+  }, [comparisonActivityId, comparisonTrack, contextualTracks, primaryActivityId, primaryTrack])
   // Full canonical tracks (as Summary uses) let the last in-window sample represent
   // its real interval to the next sample, clipped at the window end.
   const primaryWindContext = useMemo(
@@ -1432,6 +1441,8 @@ export function SessionViewer({
       )}
       {analysisWindow !== null && sessionStarts.length > 0 && (
         <StartAnalysisSection rows={startAnalysisRows} analysisWindow={analysisWindow} onSelect={selectSessionStart}
+          fleet={{ activities: session.activities, tracks: startFleetTracks, lines: sessionStartLines,
+            primaryId: primaryActivityId, comparisonId: comparisonActivityId, onCompare: compareContextualActivity }}
           panel={{ expanded: openAnalysisPanel === 'start', id: 'analysis-start-panel', labelId: 'analysis-start-button' }} />
       )}
       {analysisWindow !== null && (
