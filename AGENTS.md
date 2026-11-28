@@ -33,6 +33,31 @@ explains the shared method and [the Issue-start workflow](docs/workflows/change-
 gives the starting procedure. Consult them when relevant; they do not change this
 instruction hierarchy or grant authority.
 
+## Implementation start
+
+Whenever implementation is requested, in ordinary or continuous mode, do this **before
+modifying the first file**:
+
+1. Write the handoff with
+   [the implementation handoff template](docs/workflows/implementation-handoff.md).
+   State the branch choice and its reason under the branch strategy in
+   [Git, release and production safety](#git-release-and-production-safety).
+2. Record the mechanism, model and effort, chosen under the model selection rule in
+   [Issue-scoped continuous delivery mode](#issue-scoped-continuous-delivery-mode)
+   (*Independence, model and effort*), which applies in both modes.
+3. Delegate to an independent implementation agent when the tool supports it. Otherwise
+   state why and leave review to an independent context. Continuous mode still requires a
+   separate implementation agent.
+
+A session that receives a prepared handoff is the implementation session and does not
+delegate again. When a person opens that session, the prompt is the handoff, the person
+selects model and effort, and the session reports what it ran, or that it could not verify
+it; a recommended model is guidance for the person. A bare request such as "Implement
+Issue #N" is not a prepared handoff.
+
+The final report restates the branch used and the suggested commit subject
+(`type(scope): description`, with `Ref: #N`).
+
 ## Product and engineering boundaries
 
 - Preserve the validated PoC: track sharing and ingestion, Sailor and optional Boat
@@ -192,11 +217,17 @@ enters the next release that has user-facing changes. The authorization may stat
 different outcome for a specific Issue.
 
 **Independence, model and effort.** The implementation agent has its own context and does
-not review or accept its own work. The prompt header's `Recommended development
-model/tool`, approved through the authorization, is binding: launch the implementation
-agent with that model and reasoning effort set explicitly. The reconciliation records the
-model and effort actually used, or states that they could not be set or verified. If they
-cannot be set, stop and report rather than using defaults.
+not review or accept its own work. The model recommended in the Issue or prompt header
+(`Recommended development model/tool`) is a reference, not a binding requirement. When an
+increment starts, the coordinating assistant checks current `main`, confirms the pending
+scope, chooses an available model and tool with proportionate effort, and records the
+choice before delegating. If scope and impact are still valid, it starts without asking
+for confirmation. If scope, impact, acceptance criteria or the human checkpoint change
+materially, it stops and presents a proposal for approval. A model fixed by an existing
+authorization stays binding until the product owner approves a change. Launch the
+implementation agent with the chosen model and reasoning effort set explicitly. The
+reconciliation records the model and effort actually used, or states that they could not
+be set or verified. If they cannot be set, stop and report rather than using defaults.
 
 **Stop conditions.** Stop and report on a CI failure, failing focused tests, a diff outside
 the approved scope, an unresolved product question, a Medium finding that needs new scope

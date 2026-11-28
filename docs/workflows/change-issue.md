@@ -22,7 +22,7 @@ For a new or revised Issue, use the current [Product / Engineering Increment for
 
 ## 5. Hand off a defined increment
 
-After the specific delta is approved and the preparation gate passes, write a compact, source-referenced development handoff. Cite the Issue and governing sources; state the increment, verified baseline, delta, critical constraints, authorized documentation, delivery mode, branch strategy, Git responsibilities, proportional checks, and evidence to report. Include `Impact`, `Recommended development model/tool` with model and effort, `Test strategy`, and `Full regression`, plus a suggested commit subject and Issue reference following [AGENTS.md](../../AGENTS.md#git-release-and-production-safety). The [playbook](../playbook.md#hand-off-a-bounded-increment) explains the handoff; [AGENTS.md](../../AGENTS.md#issue-scoped-continuous-delivery-mode) owns any binding model and effort requirement in continuous mode. Avoid copying the Issue or prescribing unnecessary internal steps.
+After the specific delta is approved and the preparation gate passes, write a compact, source-referenced development handoff with the [implementation handoff and report template](implementation-handoff.md). The [playbook](../playbook.md#hand-off-a-bounded-increment) explains the handoff; [AGENTS.md](../../AGENTS.md#implementation-start) governs the implementation start and delegation, and its [model selection rule](../../AGENTS.md#issue-scoped-continuous-delivery-mode) governs model and effort. Avoid copying the Issue or prescribing unnecessary internal steps.
 
 ## 6. Respect responsibilities and evidence
 
