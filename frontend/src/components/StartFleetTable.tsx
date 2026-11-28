@@ -64,10 +64,11 @@ export default function StartFleetTable({ start, ...context }: StartFleetContext
         <thead><tr><th scope="col">Boat</th><th scope="col">Cross</th><th scope="col">Dist</th><th scope="col">Line</th></tr></thead>
         <tbody>{rows.map(({ activity, label, metrics }) => {
           const role = activity.id === context.primaryId ? 'primary' : activity.id === context.comparisonId ? 'comparison' : null
-          return <tr key={activity.id} data-start-fleet-activity={activity.id} onClick={role ? undefined : () => setSelectedId(activity.id)}>
+          const roleLabel = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'fleet boat'
+          return <tr key={activity.id} data-start-fleet-activity={activity.id} aria-label={`${label}, ${roleLabel}`} onClick={role ? undefined : () => setSelectedId(activity.id)}>
             <th scope="row" className="start-fleet__boat">
               <span className="start-fleet__identity">
-                <span className="start-fleet__role" style={role ? { color: ACTIVITY_COLORS[role] } : undefined}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : ''}</span>
+                <span className="start-fleet__role" aria-hidden="true" style={{ color: ACTIVITY_COLORS[role ?? 'contextual'] }}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : '●'}</span>
                 {role ? <span className="start-fleet__label" title={label} aria-label={label}>{label}</span> :
                   <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === activity.id}>{label}</button>}
               </span>

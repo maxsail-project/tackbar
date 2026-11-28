@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -9,6 +10,7 @@ import { START_FIXTURE_GUN as time, START_FIXTURE_LINE, startApproachSamples, st
 import StartAnalysisSection from './StartAnalysisSection'
 import StartFleetTable, { deriveStartFleetRows, type StartFleetContext } from './StartFleetTable'
 import * as startAnalysis from '../utils/startAnalysis'
+import { ACTIVITY_COLORS } from '../config/activityColors'
 
 const activity = (id: string, sail: string | null): SessionActivity => ({ id, device_name: '', start_time: new Date(time).toISOString(), end_time: new Date(time + 60_000).toISOString(), sample_count: 5, sailor: { name: null, display_label: 'Sailor fallback' }, boat: { name: null, sail_number: sail, sailing_class: null } })
 const activities = [activity('p', 'Zulu'), activity('c', 'Alpha'), activity('n', 'A very long boat label to truncate on a phone'), activity('m', null)]
@@ -149,14 +151,34 @@ describe('bounded Start fleet (#250)', () => {
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...context} activities={activities.map((value) => ({ ...value, boat: { ...value.boat!, sail_number: 'Same' } }))} start={rows[0]} />))
     await act(async () => (container.querySelector('button') as HTMLElement).click())
-    for (const [id, suffix, role] of [['c', '1', 'C'], ['n', '2', ''], ['p', '3', 'P']]) {
-      const identity = container.querySelector(`[data-start-fleet-activity="${id}"] .start-fleet__identity`)!
+    for (const [id, suffix, marker, role, color] of [
+      ['c', '1', 'C', 'Comparison', ACTIVITY_COLORS.comparison],
+      ['n', '2', '●', 'fleet boat', ACTIVITY_COLORS.contextual],
+      ['p', '3', 'P', 'Primary', ACTIVITY_COLORS.primary],
+    ]) {
+      const row = container.querySelector(`[data-start-fleet-activity="${id}"]`)!
+      const identity = row.querySelector('.start-fleet__identity')!
       const label = identity.querySelector('.start-fleet__label')!
       expect(label.textContent).toBe(`Same #${suffix}`)
       expect(label.getAttribute('title')).toBe(label.textContent)
       expect(label.getAttribute('aria-label')).toBe(label.textContent)
-      expect(identity.querySelector('.start-fleet__role')!.textContent).toBe(role)
+      expect(row.getAttribute('aria-label')).toBe(`Same #${suffix}, ${role}`)
+      const slot = identity.querySelector<HTMLElement>('.start-fleet__role')!
+      expect(slot.textContent).toBe(marker)
+      expect(slot.getAttribute('aria-hidden')).toBe('true')
+      const expectedColor = document.createElement('span')
+      expectedColor.style.color = color
+      expect(slot.style.color).toBe(expectedColor.style.color)
+      expect(row.querySelector('button') !== null).toBe(id === 'n')
     }
     await act(async () => root.unmount())
+  })
+
+  it('reserves the same marker and ellipsized label space with a 44px minimum for every row', () => {
+    const css = readFileSync('src/styles.css', 'utf8')
+    expect(css).toMatch(/\.start-fleet__role\s*\{[^}]*flex:\s*0 0 0\.8em/)
+    expect(css).toMatch(/\.start-fleet__identity\s*\{[^}]*display:\s*flex;[^}]*min-height:\s*44px/)
+    expect(css).toMatch(/\.start-fleet__identity \.start-fleet__label\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1/)
+    expect(css).toMatch(/\.start-fleet__label\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/)
   })
 })
