@@ -1408,6 +1408,8 @@ export function SessionViewer({
         )}
         onRangeChange={commitExternalAnalysisWindowRange}
         onManeuverSelect={selectManeuver}
+        // A plain timeline tap seeks and focuses the Primary boat like a Start tap (#247).
+        onTimelineTap={(time) => selectSessionStart({ time })}
       />
       {analysisWindow !== null && (
         <div className="content-section analysis-panel-selector" role="group" aria-label="Analysis sections">

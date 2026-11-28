@@ -45,6 +45,10 @@ import {
 
 const TIMELINE_POINT_BUDGET = 240
 const ANALYSIS_WINDOW_DRAG_THRESHOLD_PX = 6
+/** Horizontal tolerance around a Start guide or maneuver marker for a timeline tap (#247). */
+export const ANALYSIS_WINDOW_TAP_ZONE_PX = 12
+// Absorbs floating-point noise in pixel distances (zone boundary and ties).
+const TAP_DISTANCE_EPSILON_PX = 1e-6
 export const ANALYSIS_WINDOW_SOG_PLOT_BAND = { top: 32, bottom: 94 } as const
 const SINGLE_ACTIVITY_TIMELINE_HEIGHT = 106
 const COMPARISON_TIMELINE_HEIGHT = 132
@@ -78,6 +82,8 @@ interface AnalysisWindowProps {
   onRangeChange: (requestedRange: AnalysisWindowRange) => void
   onManeuverSelect?: (event: DisplayManeuver) => void
   onSessionStartSelect?: (start: InferredSessionStart) => void
+  /** Plain timeline tap away from every Start and maneuver, at a UTC time in the window (#247). */
+  onTimelineTap?: (time: number) => void
   /** Seek to a selected race's Start, after its window was requested (#239). */
   onRaceStartSelect?: (start: { time: number }, raceWindow: AnalysisWindowRange) => void
 }
@@ -176,6 +182,54 @@ export function completeAnalysisWindowGesture(
   if (requestedRange !== null) onRangeChange(requestedRange)
 }
 
+export type AnalysisWindowTapTarget =
+  | { kind: 'start', start: InferredSessionStart }
+  | { kind: 'maneuver', event: DisplayManeuver }
+  | { kind: 'time', time: number }
+
+/**
+ * What a plain timeline tap means (#247 D3): a Start within the zone, else a maneuver within
+ * the zone, else the tapped time. Starts and maneuvers must be the visible ones.
+ */
+export function resolveAnalysisWindowTapTarget(
+  displayRange: AnalysisWindowRange,
+  clientX: number,
+  bounds: Pick<DOMRect, 'left' | 'right'>,
+  visibleStarts: InferredSessionStart[],
+  visibleManeuvers: DisplayManeuver[],
+): AnalysisWindowTapTarget | null {
+  const time = resolveAnalysisWindowPointerTimestamp(displayRange, clientX, bounds)
+  if (time === null) return null
+  const width = bounds.right - bounds.left
+  const tapX = clientX - bounds.left
+
+  // Nearest within the zone; on a tie the earlier time, then Primary, whatever the array order.
+  function nearest<T>(items: T[], timeOf: (item: T) => number, rankOf: (item: T) => number) {
+    const inZone = items
+      .map((item) => ({
+        item,
+        distance: Math.abs((positionPercent(timeOf(item), displayRange) / 100) * width - tapX),
+      }))
+      .filter(({ distance }) => distance <= ANALYSIS_WINDOW_TAP_ZONE_PX + TAP_DISTANCE_EPSILON_PX)
+    const minimum = Math.min(...inZone.map(({ distance }) => distance))
+    return inZone
+      .filter(({ distance }) => distance <= minimum + TAP_DISTANCE_EPSILON_PX)
+      .map(({ item }) => item)
+      .sort((first, second) => timeOf(first) - timeOf(second) || rankOf(first) - rankOf(second))
+      .at(0)
+  }
+
+  const start = nearest(visibleStarts, (item) => item.time, () => 0)
+  if (start !== undefined) return { kind: 'start', start }
+  const event = nearest(
+    visibleManeuvers,
+    (item) => item.centerTimeMs,
+    (item) => item.activityRole === 'primary' ? 0 : 1,
+  )
+  if (event !== undefined) return { kind: 'maneuver', event }
+  return { kind: 'time', time }
+}
+
 export function selectManeuverAfterPointerGesture(
   event: DisplayManeuver,
   pointerGestureWasDrag: boolean,
@@ -253,6 +307,11 @@ export function AnalysisWindowRaceSelect({
       ))}
     </select>
   )
+}
+
+function maneuversInWindow(maneuvers: DisplayManeuver[], range: AnalysisWindowRange) {
+  return maneuvers.filter((event) => event.centerTimeMs >= range.start
+    && event.centerTimeMs <= range.end)
 }
 
 function sameAnalysisWindow(first: AnalysisWindowRange, second: AnalysisWindowRange | null) {
@@ -476,6 +535,7 @@ export default function AnalysisWindow({
   onRangeChange,
   onManeuverSelect = () => undefined,
   onSessionStartSelect = () => undefined,
+  onTimelineTap = () => undefined,
   onRaceStartSelect = () => undefined,
 }: AnalysisWindowProps) {
   const [pointerSelection, setPointerSelection] = useState<TemporalPointerSelection | null>(null)
@@ -485,6 +545,8 @@ export default function AnalysisWindow({
   const pointerStartClientXRef = useRef<number | null>(null)
   const pointerStartedOnMarkerRef = useRef(false)
   const completedGestureWasDragRef = useRef(false)
+  // False once a gesture cannot be a timeline tap: marker or Start control, other button, or drag.
+  const pointerCanTapRef = useRef(false)
   const [selectedRace, setSelectedRace] = useState<Pick<InferredSessionRace, 'label' | 'startTime' | 'endTime'> | null>(null)
   const raceOptions = useMemo(
     () => resolveAnalysisWindowRaceOptions(sessionRaces, availableRange),
@@ -567,12 +629,18 @@ export default function AnalysisWindow({
     }
     pointerStartClientXRef.current = event.clientX
     pointerStartedOnMarkerRef.current = startedOnMarker
+    pointerCanTapRef.current = !startedOnMarker && event.button === 0
     completedGestureWasDragRef.current = false
     updatePointerSelection(nextSelection)
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (pointerSelectionRef.current?.pointerId !== event.pointerId) return
+    // Crossing the threshold once rules out a tap, even if the pointer then returns.
+    if (
+      pointerStartClientXRef.current !== null
+      && isAnalysisWindowDrag(pointerStartClientXRef.current, event.clientX)
+    ) pointerCanTapRef.current = false
     if (
       pointerStartClientXRef.current !== null
       && !event.currentTarget.hasPointerCapture(event.pointerId)
@@ -602,6 +670,7 @@ export default function AnalysisWindow({
     const gestureWasDrag = pointerStartClientXRef.current !== null
       && isAnalysisWindowDrag(pointerStartClientXRef.current, event.clientX)
     completedGestureWasDragRef.current = gestureWasDrag
+    const isTap = pointerCanTapRef.current && !gestureWasDrag
     completeAnalysisWindowGesture(
       completed,
       pointerStartClientXRef.current,
@@ -610,6 +679,21 @@ export default function AnalysisWindow({
     )
     pointerStartClientXRef.current = null
     pointerStartedOnMarkerRef.current = false
+    if (isTap) handleTimelineTap(event)
+  }
+
+  function handleTimelineTap(event: ReactPointerEvent<HTMLDivElement>) {
+    if (displayRange === null) return
+    const target = resolveAnalysisWindowTapTarget(
+      displayRange,
+      event.clientX,
+      event.currentTarget.getBoundingClientRect(),
+      sessionStartsInWindow(sessionStarts, displayRange),
+      maneuversInWindow(maneuvers, displayRange),
+    )
+    if (target?.kind === 'start') onSessionStartSelect(target.start)
+    else if (target?.kind === 'maneuver') onManeuverSelect(target.event)
+    else if (target?.kind === 'time') onTimelineTap(target.time)
   }
 
   function cancelPointerSelection(event: ReactPointerEvent<HTMLDivElement>) {
@@ -756,9 +840,7 @@ export default function AnalysisWindow({
             />
           )}
           <div className="analysis-window__maneuver-markers">
-            {maneuvers
-              .filter((event) => event.centerTimeMs >= analysisWindow.start
-                && event.centerTimeMs <= analysisWindow.end)
+            {maneuversInWindow(maneuvers, analysisWindow)
               .map((event) => (
                 <AnalysisWindowManeuverMarker
                   key={`${event.activityRole}:${event.maneuver.start_time}:${event.maneuver.center_time}:${event.maneuver.end_time}`}
