@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import type { SessionActivity } from '../types/session'
 import type { ActivityTrack } from '../types/track'
-import { buildActivityDisplayLabels, formatActivityIdentity } from '../utils/activityLabel'
+import { formatActivityIdentity, formatActivitySelectorIdentity } from '../utils/activityLabel'
 import { createStartLineFrame, deriveStartActivityMetrics, prepareStartSamples, UNAVAILABLE_START_METRICS, type StartAnalysisRow } from '../utils/startAnalysis'
 import type { SessionStartLine } from '../utils/sessionStartLines'
 import { ContextualActivityAffordance } from './ContextualActivityAffordance'
@@ -19,39 +19,58 @@ export interface StartFleetContext {
 }
 
 /** The bounded #250 fleet reading uses exactly the #38 summary calculation. */
-export function deriveStartFleetRows(start: Pick<StartAnalysisRow, 'label' | 'time'>, context: Pick<StartFleetContext, 'activities' | 'tracks' | 'lines'>) {
-  const labels = buildActivityDisplayLabels(context.activities).summaryLabels
+export function deriveStartFleetRows(start: Pick<StartAnalysisRow, 'label' | 'time'>, context: Pick<StartFleetContext, 'activities' | 'tracks' | 'lines' | 'primaryId' | 'comparisonId'>) {
   const frame = createStartLineFrame(context.lines.find((line) => line.label === start.label && line.time === start.time))
-  return context.activities.map((activity) => {
+  const rows = context.activities.map((activity) => {
     const track = context.tracks.get(activity.id)
     return {
       activity,
-      label: labels.get(activity.id)!,
+      label: formatActivitySelectorIdentity(activity),
       metrics: track ? deriveStartActivityMetrics(prepareStartSamples(track.samples), frame, start.time) : { ...UNAVAILABLE_START_METRICS },
     }
-  }).sort((a, b) => a.label.localeCompare(b.label) || a.activity.id.localeCompare(b.activity.id))
+  }).filter(({ activity, metrics }) => activity.id === context.primaryId || activity.id === context.comparisonId
+    || metrics.crossSeconds !== null || metrics.distanceAtGunMeters !== null || metrics.linePercent !== null)
+    .sort((a, b) => a.label.localeCompare(b.label) || Date.parse(a.activity.start_time) - Date.parse(b.activity.start_time)
+      || a.activity.id.localeCompare(b.activity.id))
+  const counts = new Map<string, number>()
+  const indices = new Map<string, number>()
+  for (const { label } of rows) counts.set(label, (counts.get(label) ?? 0) + 1)
+  return rows.map((row) => {
+    if (counts.get(row.label) === 1) return row
+    const index = (indices.get(row.label) ?? 0) + 1
+    indices.set(row.label, index)
+    return { ...row, label: `${row.label} #${index}` }
+  })
 }
 
 export default function StartFleetTable({ start, ...context }: StartFleetContext & { start?: StartAnalysisRow }) {
   const [expanded, setExpanded] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = context.activities.find((activity) => activity.id === selectedId && activity.id !== context.primaryId && activity.id !== context.comparisonId)
+  const { activities, tracks, lines, primaryId, comparisonId } = context
+  const startLabel = start?.label
+  const startTime = start?.time
+  const rows = useMemo(() => startLabel !== undefined && startTime !== undefined
+    ? deriveStartFleetRows({ label: startLabel, time: startTime }, { activities, tracks, lines, primaryId, comparisonId }) : [],
+  [startLabel, startTime, activities, tracks, lines, primaryId, comparisonId])
+  const selected = rows.find(({ activity }) => activity.id === selectedId && activity.id !== primaryId && activity.id !== comparisonId)?.activity
   return <div className="start-fleet">
     <button type="button" className="maneuver-section__collapse" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      Fleet ({context.activities.length} boats){start && ` · ${start.label} ${formatGpsTime(start.time)} UTC`}
+      Fleet{start && ` (${rows.length} ${rows.length === 1 ? 'boat' : 'boats'}) · ${start.label} ${formatGpsTime(start.time)} UTC`}
     </button>
     {expanded && (start ? <>
       <p className="wind-context__note">{start.label} · Fleet</p>
       <table className="start-analysis-table start-fleet__table" aria-label={`${start.label} fleet at the gun`}>
         <colgroup><col className="start-fleet__boat-column" /><col /><col /><col /></colgroup>
         <thead><tr><th scope="col">Boat</th><th scope="col">Cross</th><th scope="col">Dist</th><th scope="col">Line</th></tr></thead>
-        <tbody>{deriveStartFleetRows(start, context).map(({ activity, label, metrics }) => {
+        <tbody>{rows.map(({ activity, label, metrics }) => {
           const role = activity.id === context.primaryId ? 'primary' : activity.id === context.comparisonId ? 'comparison' : null
           return <tr key={activity.id} data-start-fleet-activity={activity.id} onClick={role ? undefined : () => setSelectedId(activity.id)}>
             <th scope="row" className="start-fleet__boat">
-              {role && <span style={{ color: ACTIVITY_COLORS[role] }}>{role === 'primary' ? 'P' : 'C'} </span>}
-              {role ? <span className="start-fleet__label" title={label} aria-label={label}>{label}</span> :
-                <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === activity.id}>{label}</button>}
+              <span className="start-fleet__identity">
+                <span className="start-fleet__role" style={role ? { color: ACTIVITY_COLORS[role] } : undefined}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : ''}</span>
+                {role ? <span className="start-fleet__label" title={label} aria-label={label}>{label}</span> :
+                  <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === activity.id}>{label}</button>}
+              </span>
             </th>
             {startSummaryCells(metrics).map((cell) => <td key={cell.key} aria-label={cell.ariaLabel}>{cell.text}</td>)}
           </tr>

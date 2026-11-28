@@ -8,6 +8,7 @@ import { deriveStartAnalysisRows, UNAVAILABLE_START_METRICS } from '../utils/sta
 import { START_FIXTURE_GUN as time, START_FIXTURE_LINE, startApproachSamples, startFixtureSamples } from '../utils/startAnalysisTestFixtures'
 import StartAnalysisSection from './StartAnalysisSection'
 import StartFleetTable, { deriveStartFleetRows, type StartFleetContext } from './StartFleetTable'
+import * as startAnalysis from '../utils/startAnalysis'
 
 const activity = (id: string, sail: string | null): SessionActivity => ({ id, device_name: '', start_time: new Date(time).toISOString(), end_time: new Date(time + 60_000).toISOString(), sample_count: 5, sailor: { name: null, display_label: 'Sailor fallback' }, boat: { name: null, sail_number: sail, sailing_class: null } })
 const activities = [activity('p', 'Zulu'), activity('c', 'Alpha'), activity('n', 'A very long boat label to truncate on a phone'), activity('m', null)]
@@ -17,16 +18,36 @@ const comparison = startApproachSamples({ behindAtGun: -4.5 })
 const rows = deriveStartAnalysisRows([{ label: 'S1', time, activityIds: [] }], lines, [], primary, comparison)
 const context: StartFleetContext = { activities, lines, primaryId: 'p', comparisonId: 'c', onCompare: vi.fn(), tracks: new Map([
   ['p', { activity_id: 'p', samples: primary }], ['c', { activity_id: 'c', samples: comparison }],
+  ['n', { activity_id: 'n', samples: primary }],
 ]) }
 
 describe('bounded Start fleet (#250)', () => {
-  it('matches P/C values, retains unavailable Activities and orders by the shared identity labels', () => {
+  it('matches P/C values, omits unavailable neutral Activities and orders by identity labels', () => {
     const fleet = deriveStartFleetRows(rows[0], context)
-    expect(fleet.map((row) => row.activity.id)).toEqual(['n', 'c', 'm', 'p'])
+    expect(fleet.map((row) => row.activity.id)).toEqual(['n', 'c', 'p'])
     expect(fleet.find((row) => row.activity.id === 'p')!.metrics).toEqual(rows[0].primary)
     expect(fleet.find((row) => row.activity.id === 'c')!.metrics).toEqual(rows[0].comparison)
-    expect(fleet.find((row) => row.activity.id === 'm')!).toMatchObject({ label: 'Sailor fallback', metrics: UNAVAILABLE_START_METRICS })
-    expect(deriveStartFleetRows(rows[0], { ...context, lines: [] }).every((row) => row.metrics.crossSeconds === null && row.metrics.linePercent === null)).toBe(true)
+    const noLine = deriveStartFleetRows(rows[0], { ...context, lines: [] })
+    expect(noLine.map((row) => row.activity.id)).toEqual(['c', 'p'])
+    expect(noLine.every((row) => JSON.stringify(row.metrics) === JSON.stringify(UNAVAILABLE_START_METRICS))).toBe(true)
+    expect(deriveStartFleetRows(rows[0], { ...context, tracks: new Map() }).map((row) => row.activity.id)).toEqual(['c', 'p'])
+    const noCross = deriveStartFleetRows(rows[0], { ...context, tracks: new Map([
+      ['n', { activity_id: 'n', samples: startFixtureSamples([[0, 5, 100], [1, 4, 100]]) }],
+    ]) }).find(({ activity }) => activity.id === 'n')!
+    expect(noCross.metrics.crossSeconds).toBeNull()
+    expect(noCross.metrics.distanceAtGunMeters).toBeCloseTo(5)
+    expect(noCross.metrics.linePercent).toBeCloseTo(50)
+  })
+
+  it('numbers duplicated listed identities by Activity start then ID, ignoring omitted rows', () => {
+    const duplicates = ['z', 'b', 'a', 'omitted'].map((id) => activity(id, 'Same'))
+    duplicates[0].start_time = new Date(time - 60_000).toISOString()
+    const fleet = deriveStartFleetRows(rows[0], { ...context, activities: duplicates, tracks: new Map(
+      duplicates.filter(({ id }) => id !== 'omitted').map(({ id }) => [id, { activity_id: id, samples: primary }]),
+    ) })
+    expect(fleet.map(({ activity, label }) => [activity.id, label])).toEqual([['z', 'Same #1'], ['a', 'Same #2'], ['b', 'Same #3']])
+    const unique = deriveStartFleetRows(rows[0], { ...context, activities: duplicates, tracks: new Map([['a', { activity_id: 'a', samples: primary }]]) })
+    expect(unique.map(({ label }) => label)).toEqual(['Same'])
   })
 
   it('preserves no-crossing and gap results from the existing calculation', () => {
@@ -55,11 +76,13 @@ describe('bounded Start fleet (#250)', () => {
     const root = createRoot(container)
     const onCompare = vi.fn()
     await act(async () => root.render(<StartFleetTable {...context} onCompare={onCompare} />))
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet')
     const click = async (selector: string) => act(async () => (container.querySelector(selector) as HTMLElement).click())
     await click('button')
     expect(container.textContent).toContain('Select a Start')
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet')
     await act(async () => root.render(<StartFleetTable {...context} onCompare={onCompare} start={rows[0]} />))
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S1 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
     const button = container.querySelector('[data-start-fleet-activity="n"] button')!
     expect(button.getAttribute('title')).toBe(activities[2].boat!.sail_number)
     expect(button.getAttribute('aria-label')).toBe(button.getAttribute('title'))
@@ -69,6 +92,71 @@ describe('bounded Start fleet (#250)', () => {
     expect(container.querySelector('.contextual-activity-affordance strong')!.textContent).toBe(activities[2].boat!.sail_number)
     await click('.contextual-activity-affordance button')
     expect(onCompare).toHaveBeenCalledExactlyOnceWith('n')
+    await act(async () => root.unmount())
+  })
+
+  it('counts filtered rows while collapsed and reuses them until a calculation input changes', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const derive = vi.spyOn(startAnalysis, 'deriveStartActivityMetrics')
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    let start = rows[0]
+    let inputs = context
+    const render = () => act(async () => root.render(
+      <StartFleetTable {...inputs} start={{ ...start }} onCompare={vi.fn()} />,
+    ))
+    await render()
+    expect(derive).toHaveBeenCalledTimes(3)
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
+    expect(container.querySelector('table')).toBeNull()
+    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    expect(derive).toHaveBeenCalledTimes(3)
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3)
+    await render()
+    expect(derive).toHaveBeenCalledTimes(3)
+    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    expect(derive).toHaveBeenCalledTimes(3)
+    const expectRecalculation = async (calls: number) => {
+      await render()
+      expect(derive).toHaveBeenCalledTimes(calls)
+      await render()
+      expect(derive).toHaveBeenCalledTimes(calls)
+    }
+    inputs = { ...inputs, tracks: new Map(inputs.tracks) }
+    await expectRecalculation(6)
+    inputs = { ...inputs, activities: [...inputs.activities] }
+    await expectRecalculation(9)
+    inputs = { ...inputs, lines: [...inputs.lines] }
+    await expectRecalculation(12)
+    inputs = { ...inputs, primaryId: 'm' }
+    await expectRecalculation(15)
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S1 10:00:00 UTC')
+    inputs = { ...inputs, comparisonId: null }
+    await expectRecalculation(18)
+    start = { ...start, time: time + 1 }
+    await expectRecalculation(21)
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (1 boat) · S1 10:00:00 UTC')
+    start = { ...start, label: 'S2' }
+    await expectRecalculation(24)
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (1 boat) · S2 10:00:00 UTC')
+    await act(async () => root.unmount())
+    derive.mockRestore()
+  })
+
+  it('uses duplicate suffixes in text, tooltips and accessible names with inline role slots', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    await act(async () => root.render(<StartFleetTable {...context} activities={activities.map((value) => ({ ...value, boat: { ...value.boat!, sail_number: 'Same' } }))} start={rows[0]} />))
+    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    for (const [id, suffix, role] of [['c', '1', 'C'], ['n', '2', ''], ['p', '3', 'P']]) {
+      const identity = container.querySelector(`[data-start-fleet-activity="${id}"] .start-fleet__identity`)!
+      const label = identity.querySelector('.start-fleet__label')!
+      expect(label.textContent).toBe(`Same #${suffix}`)
+      expect(label.getAttribute('title')).toBe(label.textContent)
+      expect(label.getAttribute('aria-label')).toBe(label.textContent)
+      expect(identity.querySelector('.start-fleet__role')!.textContent).toBe(role)
+    }
     await act(async () => root.unmount())
   })
 })
