@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from math import nextafter
 
 import pandas as pd
 import pytest
@@ -87,6 +88,10 @@ def test_signed_angular_difference_crosses_north_safely(
     expected: float,
 ) -> None:
     assert signed_angular_difference(start, end) == expected
+
+
+def test_signed_angular_difference_rounding_at_negative_180() -> None:
+    assert signed_angular_difference(0.0, nextafter(-180.0, float("-inf"))) == -180.0
 
 
 def test_accumulated_heading_change_preserves_rotation_sign() -> None:

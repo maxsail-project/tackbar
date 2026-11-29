@@ -23,6 +23,31 @@ const share = {
 }
 
 describe('temporary Session sharing presentation', () => {
+  it('focuses, traps Tab, closes on Escape, and restores the trigger', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const container = document.createElement('div')
+    document.body.append(container)
+    const trigger = document.createElement('button')
+    document.body.append(trigger)
+    trigger.focus()
+    const root = createRoot(container)
+    const close = vi.fn(() => root.render(null))
+    await act(async () => root.render(<SessionSharePanel share={share} status="ready" onClose={close} origin="https://tackbar.example" />))
+    const buttons = container.querySelectorAll<HTMLButtonElement>('.share-panel button')
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => trigger.focus())
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })))
+    expect(document.activeElement).toBe(buttons[1])
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })))
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(close).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(trigger)
+    await act(async () => root.unmount())
+    container.remove(); trigger.remove()
+  })
+
   it('offers About and links the release version in the header shared by original and temporary Viewers', () => {
     vi.stubEnv('VITE_APP_RELEASE_FAMILY', 'Californian')
     vi.stubEnv('VITE_APP_VERSION', 'v0.7.12')

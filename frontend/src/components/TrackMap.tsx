@@ -728,16 +728,6 @@ export default function TrackMap({
   }, [inspectedChord, inspectedGapChord])
 
   useEffect(() => {
-    dismissWeatherDetail()
-  }, [
-    dismissWeatherDetail,
-    fitContextKey,
-    focusRequest?.requestId,
-    historicalConditionsSample?.time,
-    playbackTime,
-  ])
-
-  useEffect(() => {
     if (!twdDetailExpanded && !twsDetailExpanded && !weatherDetailExpanded) return
     const dismissOutside = (event: Event) => {
       const target = event.target

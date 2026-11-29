@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/tackbarApi'
 import type { ActivityManeuverAnalytics, Maneuver } from '../types/maneuver'
@@ -14,7 +15,7 @@ import type { TwsPresentation, TwsReference } from '../utils/twsReference'
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../utils/replay'
 import { calculateSummaryMetrics } from '../utils/summaryMetrics'
 import { startApproachSamples, startTimerActivity, START_FIXTURE_BOAT, START_FIXTURE_PIN } from '../utils/startAnalysisTestFixtures'
-import { SessionViewer } from './SessionViewerPage'
+import SessionViewerPage, { SessionViewer } from './SessionViewerPage'
 
 vi.mock('../api/tackbarApi', () => ({
   getActivityTrackForAccess: vi.fn(),
@@ -224,6 +225,39 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
+})
+
+describe('mid-session access failures', () => {
+  it.each([
+    [api.TemporaryAccessExpiredError, 'Temporary access expired'],
+    [api.TemporaryAccessUnavailableError, 'Temporary access no longer available'],
+  ])('shows the specific state after a later track request fails', async (ErrorType, heading) => {
+    vi.mocked(api.getSessionForAccess).mockResolvedValue({ ...session, temporary_access_expires_at: new Date(start + 86_400_000).toISOString() })
+    const rejectRequests: ((reason: Error) => void)[] = []
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((_access, id) => id === 'b'
+      ? new Promise((_resolve, reject) => { rejectRequests.push(reject) }) : Promise.resolve(track(id)))
+    await act(async () => root.render(<MemoryRouter initialEntries={['/q/test']}><Routes><Route path="/q/:token" element={<SessionViewerPage accessKind="temporary" />} /></Routes></MemoryRouter>))
+    await choose('My track', 'b')
+    await act(async () => rejectRequests.forEach((reject) => reject(new ErrorType())))
+    expect(container.querySelector('h1')?.textContent).toBe(heading)
+  })
+})
+
+describe('Primary loading transition', () => {
+  it('keeps the map and narrowed window while a new Primary loads', async () => {
+    let resolveTrack!: (value: ActivityTrack) => void
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((_access, id) => id === 'b'
+      ? new Promise((resolve) => { resolveTrack = resolve }) : Promise.resolve(track(id)))
+    await mountViewer()
+    await click('[data-change-window]')
+    const originalMap = container.querySelector('[data-twd]')
+    await choose('My track', 'b')
+    expect(container.querySelector('[data-twd]')).toBe(originalMap)
+    expect(container.querySelector('[data-window]')?.getAttribute('data-window')).toBe(`${start + 1000}:${start + 9000}`)
+    await act(async () => resolveTrack(track('b')))
+    expect(container.querySelector('[data-twd]')).toBe(originalMap)
+    expect(container.querySelector('[data-window]')?.getAttribute('data-window')).toBe(`${start + 1000}:${start + 9000}`)
+  })
 })
 
 describe('Viewer TWD state', () => {
