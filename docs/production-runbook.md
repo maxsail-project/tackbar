@@ -175,6 +175,7 @@ the **Deploy Production** workflow. The supported normal path is:
 published GitHub Release
 → Deploy Production workflow
 → validate the existing non-draft, non-prerelease GitHub Release tag
+→ resolve the tag commit and require successful exact-SHA push-to-main CI
 → deploy that exact immutable release tag
 → prepare backend/frontend dependencies only when required
 → build with VITE_APP_VERSION=<release tag>
@@ -206,6 +207,14 @@ endpoint to succeed. Expected response:
 Production deployments are serialized by the `production-deployment`
 concurrency group and are not cancelled in progress.
 
+Before configuring SSH, both release-triggered and manually dispatched runs
+resolve the validated tag to its commit SHA and check the latest `push` run on
+`main` for every required workflow. Currently the gate requires SonarQube
+(`sonarqube.yml`); the three manual-only Validate workflows are excluded.
+Only `completed`/`success` for that exact SHA passes. Missing, pending, failed,
+cancelled, skipped or unreadable evidence blocks deployment before server
+access. CI on another SHA, branch or event cannot satisfy the gate.
+
 A successful workflow run is the authoritative evidence that the exact
 published release completed this standard application deployment path and its
 workflow-owned technical health checks. It does not establish that any
@@ -218,9 +227,21 @@ with `release_tag=<existing GitHub Release tag>`. The workflow applies the same
 release validation and exact-tag deployment path as an automatic publication.
 Use this before direct server intervention.
 
+If the CI gate blocks a published release, inspect the reported SHA and run
+URL. Wait for a pending run, or investigate and rerun a failed original
+push-to-main run for that same SHA; then dispatch **Deploy Production** with
+the existing release tag. A new manual CI dispatch does not satisfy the gate.
+If no matching push run exists or a code correction is needed, stop and use
+the normal correction/release process. Never move the published tag, recreate
+the Release or bypass the gate. When adding a push-to-main workflow, update
+the explicit required-workflow list in **Deploy Production** and the
+Publisher's checks together.
+
 If the workflow cannot be used and recovery requires direct operator access,
 first verify that `<TARGET_TAG>` is an existing published, non-draft,
-non-prerelease GitHub Release. From the clean production checkout, run the
+non-prerelease GitHub Release and verify the same successful exact-SHA
+push-to-main CI evidence required by the workflow. Direct access is not a
+workaround for a failed CI gate. From the clean production checkout, run the
 versioned deployment script rather than reproducing its steps selectively:
 
 ```bash

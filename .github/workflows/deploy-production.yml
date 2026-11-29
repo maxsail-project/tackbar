@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: production-deployment
@@ -29,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout deployment tooling
-        uses: actions/checkout@v5
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Resolve and validate GitHub Release
         id: release
@@ -61,6 +62,49 @@ jobs:
 
           echo "Deployment source: $source"
           echo "Release: $RELEASE_TAG"
+
+      - name: Require successful push-to-main CI for release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$*" >&2
+            exit 1
+          }
+
+          tag_ref="$(jq -rn --arg ref "refs/tags/$RELEASE_TAG" '$ref | @uri')"
+          if ! release_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag_ref" --jq .sha)"; then
+            fail "Cannot resolve release tag $RELEASE_TAG to a commit. Deployment blocked before SSH setup."
+          fi
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || fail "Release tag did not resolve to a valid commit SHA."
+          echo "Release commit: $release_sha"
+
+          # Keep this list aligned with workflows triggered by push to main.
+          # The three Validate … (Linux) workflows are manual-only and excluded.
+          required_workflows=(sonarqube.yml)
+          for workflow in "${required_workflows[@]}"; do
+            if ! runs_json="$(gh api --paginate --slurp \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$release_sha&per_page=100")"; then
+              fail "Cannot read $workflow CI runs for $release_sha. Deployment blocked before SSH setup."
+            fi
+            latest_run="$(jq -c --arg sha "$release_sha" \
+              '[.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")]
+              | sort_by(.run_number, .run_attempt) | last // null' <<<"$runs_json")"
+            if [ "$latest_run" = null ]; then
+              fail "No push-to-main run of $workflow exists for $release_sha. Deployment blocked before SSH setup."
+            fi
+            status="$(jq -r '.status' <<<"$latest_run")"
+            conclusion="$(jq -r '.conclusion' <<<"$latest_run")"
+            run_url="$(jq -r '.html_url' <<<"$latest_run")"
+            if [ "$status" != completed ] || [ "$conclusion" != success ]; then
+              fail "$workflow for $release_sha is $status/$conclusion ($run_url). Require completed/success before deployment; retry after CI succeeds."
+            fi
+            echo "CI passed: $workflow ($run_url)"
+          done
 
       - name: Configure pinned SSH host verification
         env:
@@ -115,4 +159,3 @@ jobs:
             echo "- Health: OK"
             echo "- Production: $TARGET_TAG"
           } >> "$GITHUB_STEP_SUMMARY"
-           

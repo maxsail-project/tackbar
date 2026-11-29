@@ -766,6 +766,10 @@ The Release Publisher remains responsible for the following, which it may
 perform only according to `agents/release-publisher.md`:
 
 - verifying publication preconditions;
+- checking that the latest push-to-main CI run for each required workflow
+  completed successfully for the exact preparation SHA, before creating the
+  tag or Release; the handoff must identify that SHA so the Publisher can
+  verify current run evidence under `agents/release-publisher.md`;
 - creating the approved immutable version tag;
 - pushing the approved tag;
 - creating the corresponding GitHub Release;

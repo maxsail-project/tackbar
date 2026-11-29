@@ -128,6 +128,15 @@ Before any publication action, verify all of the following:
 15. Production deployment is not assumed to have occurred merely because the
     release is ready for publication.
 
+16. For every workflow currently triggered by `push` to `main`, the latest
+    matching run for the exact preparation commit is `completed` with
+    conclusion `success`. Currently this is `.github/workflows/sonarqube.yml`
+    (SonarQube); the three manual-only Validate workflows are excluded.
+    Verify the run's `head_sha`, `head_branch=main` and `event=push`, and record
+    its URL. A successful run on an earlier SHA, another branch, a pull request
+    or a manual dispatch is insufficient. Missing, pending, failed, cancelled,
+    skipped or unreadable evidence blocks publication before tag creation.
+
 Complete all precondition checks before creating any publication artifact.
 
 If any precondition is false, inconsistent or ambiguous, stop before
@@ -176,6 +185,21 @@ Use this deterministic order:
 13. Verify that the corresponding GitHub Release does not exist.
 
 14. Create the immutable version tag on the verified remote `main` commit.
+
+    Immediately before this step, verify precondition 16 against the exact
+    preparation SHA, for example with:
+
+    ```bash
+    gh api --paginate --slurp \
+      "repos/<OWNER>/<REPO>/actions/workflows/sonarqube.yml/runs?branch=main&event=push&head_sha=<PREPARATION_SHA>&per_page=100"
+    ```
+
+    Inspect the latest matching run (highest `run_number`, then
+    `run_attempt`), not an earlier successful run. Repeat for any other
+    workflow that has become a push-to-main workflow. Do not filter the query
+    to successful runs, because that would hide a pending or failed latest run.
+    If CI is pending, wait for it and recheck; if it failed, stop and report
+    `BLOCKED`. Do not create a tag or Release to bypass this check.
 
 15. Push only that tag to GitHub.
 
@@ -333,6 +357,8 @@ Stop and report `BLOCKED` when any of these conditions applies:
 - the preparation commit cannot be determined;
 - current remote `main` cannot be determined;
 - current remote `main` differs from the prepared release commit;
+- the latest exact-SHA push-to-main CI run for any required workflow is
+  missing, unfinished, unsuccessful or cannot be verified;
 - the requested `CHANGELOG.md` entry is missing or incomplete;
 - the corresponding changelog entry is not bilingual according to the current
   release convention;
@@ -366,6 +392,7 @@ Version: <version>
 Release: <release name>
 Preparation issue: CLOSED — <URL>
 Commit: <prepared main SHA>
+CI: <successful exact-SHA push-to-main run URL for each required workflow>
 Tag: <tag>
 GitHub Release: <URL>
 Production deployment: NOT PERFORMED
