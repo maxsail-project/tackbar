@@ -1040,8 +1040,8 @@ describe('Viewer selected maneuver interactions', () => {
       expect(section()!.querySelector('table')).toBeNull()
       expect(section()!.querySelector('[data-start-analysis-empty]')!.textContent).toBe('No inferred Start in the Analysis Window')
       await click('[data-reset-window]')
-      expect(section()!.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('false')
-      expect(section()!.querySelector('[data-start-analysis-detail]')).toBeNull()
+      expect(section()!.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+      expect(section()!.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
     })
 
     const sharedCourse = (race: { gun_utc: string | null, end_utc: string | null }) => {

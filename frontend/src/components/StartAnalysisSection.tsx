@@ -180,10 +180,11 @@ export default function StartAnalysisSection({ rows, analysisWindow, onSelect, p
   const contentId = panel?.id ?? localContentId
   // #38 D15: same window rule as the SOG timeline Start labels; values stay full-track derived.
   const windowRows = analysisWindow === null ? [] : sessionStartsInWindow(rows, analysisWindow)
-  const selectedRow = windowRows.find((row) => startKey(row) === selectedKey)
+  const explicitRow = windowRows.find((row) => startKey(row) === selectedKey)
+  const selectedRow = selectedKey === null && windowRows.length === 1 ? windowRows[0] : explicitRow
   // #38 D16: the Note column only when a visible Start has a note.
   const showNote = windowRows.some((row) => row.shortTimingMs !== null)
-  const selectionLeftWindow = selectedKey !== null && selectedRow === undefined
+  const selectionLeftWindow = selectedKey !== null && explicitRow === undefined
   useEffect(() => {
     // A selected Start that leaves the Analysis Window is deselected (#38 D15).
     if (selectionLeftWindow) setSelectedKey(null)
@@ -227,7 +228,7 @@ export default function StartAnalysisSection({ rows, analysisWindow, onSelect, p
               </thead>
               {windowRows.map((row) => {
                 const key = startKey(row)
-                const selected = key === selectedKey
+                const selected = selectedRow === row
                 const roles: { role: Role, metrics: StartActivityMetrics }[] = [
                   { role: 'primary', metrics: row.primary },
                   ...(row.comparison === null ? [] : [{ role: 'comparison' as const, metrics: row.comparison }]),

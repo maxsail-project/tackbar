@@ -69,6 +69,7 @@ describe('bounded Start fleet (#250)', () => {
     expect(withFleet.querySelector('[aria-label="Start summary"]')!.outerHTML).toBe(plain.querySelector('[aria-label="Start summary"]')!.outerHTML)
     expect(withFleet.querySelector('.start-fleet button')!.getAttribute('aria-expanded')).toBe('false')
     expect(withFleet.querySelector('.start-fleet table')).toBeNull()
+    expect(withFleet.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
     expect(renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={{ start: time + 1, end: time + 2 }} onSelect={vi.fn()} fleet={context} />)).not.toContain('Fleet (')
   })
 

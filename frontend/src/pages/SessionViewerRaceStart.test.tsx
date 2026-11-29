@@ -162,11 +162,17 @@ const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options
 describe('Race selection positions the replay at the race Start (#239)', () => {
   it.each(['original', 'temporary'] as const)('seeks to the Start, focuses the Primary boat and keeps Rn, stopped, with %s access', async (accessKind) => {
     await mountViewer(accessKind)
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
+    expect(container.querySelector('[data-start-analysis-detail]')).toBeNull()
     await act(async () => playButton().click())
     expect(playButton().getAttribute('aria-pressed')).toBe('true')
     map.easeTo.mockClear()
 
     await choose('Race', 'R1')
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(1)
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
+    expect(container.querySelector('.start-fleet > button')!.textContent).toContain('S1 10:06:40 UTC')
     expect(map.playbackTime).toBe(at(GUN_1))
     expect(raceValue()).toBe('R1')
     expect(playButton().getAttribute('aria-pressed')).toBe('false')
