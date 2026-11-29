@@ -45,6 +45,10 @@ function text(markup: string) {
   return markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 }
 
+function breakdownText(markup: string) {
+  return text(markup.match(/<table [^>]*aria-label="Sector breakdown">[\s\S]*?<\/table>/)![0])
+}
+
 describe('WindContextSection', () => {
   it('is collapsed by default and shows effective TWD with modelled source', () => {
     const markup = renderToStaticMarkup(<WindContextSection
@@ -116,10 +120,9 @@ describe('WindContextSection', () => {
     expect(markup.match(/<table class="wind-metric-table"/g)).toHaveLength(1)
     expect(markup).not.toMatch(/aria-label="(Wind sector composition|Upwind tack split|Progress relative to the wind|Downwind readings)"/)
     expect(metricKeys(markup)).toEqual([
-      'upwind-share', 'progress', 'distance', 'efficiency', 'time-starboard', 'time-port', 'time-tack-unclear',
+      'progress', 'distance', 'efficiency', 'time-starboard', 'time-port', 'time-tack-unclear',
       'twa-starboard', 'twa-port', 'axis', 'tack-angle', 'tack-check',
     ])
-    expect(metric(markup, 'upwind-share')).toEqual(['82%'])
     expect(metric(markup, 'progress')).toEqual(['609 m'])
     expect(metric(markup, 'distance')).toEqual(['893 m'])
     expect(metric(markup, 'efficiency')).toEqual(['68%'])
@@ -160,7 +163,7 @@ describe('WindContextSection', () => {
       primary={downwind} comparison={{ ...downwind, downwind: { downwindSeconds: 90, depthDegrees: 171, gybeAngleDegrees: null } }}
       primaryProgress={progress('downwind', 679, 760, 2.6)} comparisonProgress={progress('downwind', 626, 700, 2.4)}
     />)
-    expect(metricKeys(markup)).toEqual(['downwind-share', 'progress', 'distance', 'efficiency', 'depth', 'gybe-angle'])
+    expect(metricKeys(markup)).toEqual(['progress', 'distance', 'efficiency', 'depth', 'gybe-angle'])
     expect(metric(markup, 'depth')).toEqual(['152°', '171°'])
     expect(metric(markup, 'gybe-angle')).toEqual(['42°', '—'])
     expect(metric(markup, 'progress')).toEqual(['679 m', '626 m'])
@@ -170,28 +173,31 @@ describe('WindContextSection', () => {
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105}
       primary={{ ...downwind, downwind: { downwindSeconds: 90, depthDegrees: 171, gybeAngleDegrees: null } }}
     />)
-    expect(metricKeys(bothEmpty)).toEqual(['downwind-share', 'depth'])
+    expect(metricKeys(bothEmpty)).toEqual(['depth'])
     expect(markup).not.toMatch(/Stbd|Port ·/)
   })
 
-  it('shows only sector shares and Distance for reaching, mixed and unavailable windows', () => {
+  it('shows only Distance in the metric table for reaching, mixed and unavailable windows', () => {
     const reaching = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105}
       primary={{ ...upwind, classification: 'reaching', upwindTack: null }}
       primaryProgress={{ status: 'unavailable', reason: 'reaching', distanceMeters: 412.4 }}
     />)
-    expect(metricKeys(reaching)).toEqual(['upwind-share', 'reaching-share', 'downwind-share', 'distance'])
+    expect(metricKeys(reaching)).toEqual(['distance'])
     expect(metric(reaching, 'distance')).toEqual(['412 m'])
     const mixed = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105}
       primary={{ ...downwind, classification: 'mixed', downwind: null }} comparison={unavailable}
+      primaryProgress={{ status: 'unavailable', reason: 'mixed', distanceMeters: 250 }}
     />)
-    expect(metricKeys(mixed)).toEqual(['upwind-share', 'reaching-share', 'downwind-share'])
-    expect(metric(mixed, 'upwind-share')).toEqual(['10%', '—'])
+    expect(metricKeys(mixed)).toEqual(['distance'])
+    expect(metric(mixed, 'distance')).toEqual(['250 m', '—'])
+    expect(breakdownText(mixed)).toContain('P 10% 10% 80% C — — —')
     const none = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={unavailable}
     />)
-    expect(none).not.toContain('<table class="wind-metric-table"')
+    expect(none).not.toContain('aria-label="Wind metrics"')
+    expect(breakdownText(none)).toContain('P/C Upwind Reaching Downwind P — — —')
   })
 
   it('keeps a — C cell in rows where only P has a value', () => {
@@ -211,7 +217,7 @@ describe('WindContextSection', () => {
     const markup = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={{ ...upwind, upwindTack: null }}
     />)
-    expect(metricKeys(markup)).toEqual(['upwind-share'])
+    expect(metricKeys(markup)).toEqual([])
     expect(text(markup)).not.toContain('Time tack unclear')
   })
 
@@ -379,7 +385,7 @@ describe('WindContextSection', () => {
     { kind: 'reaching', start: t0 + 300_000, end: t0 + 420_000 },
   ]
 
-  it('is one Points of Sail section with the specified body order and a collapsed Sector breakdown', () => {
+  it('is one Points of Sail section with the specified body order', () => {
     const markup = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'manual' }} displayDegrees={105} primary={withAxis(120, 15)}
       primaryProgress={progress('upwind', 609, 893, 1.65)}
@@ -392,7 +398,7 @@ describe('WindContextSection', () => {
     expect(markup.match(/aria-label="About points of sail"/g)).toHaveLength(1)
     const order = [
       'wind-segments__filter', 'wind-segments__table', 'data-wind-twd-source', 'data-wind-conclusion-title',
-      'class="wind-metric-table"', 'data-wind-axis-hint', 'Sector breakdown',
+      'aria-label="Wind metrics"', 'aria-label="Sector breakdown"', 'data-wind-axis-hint',
     ].map((marker) => body.indexOf(marker))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
@@ -400,14 +406,14 @@ describe('WindContextSection', () => {
     expect(body).not.toContain('Reset TWD')
   })
 
-  it('keeps the Sector breakdown collapsed with an accessible disclosure and per-Activity shares', () => {
+  it('always renders the Sector breakdown with per-Activity shares and no disclosure', () => {
     const markup = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={upwind} comparison={downwind}
     />)
-    const toggle = markup.match(/<button type="button" class="wind-breakdown__toggle" aria-expanded="false" aria-controls="([^"]+)">Sector breakdown<\/button>/)
-    expect(toggle).not.toBeNull()
-    expect(markup).toContain(`<div id="${toggle![1]}" hidden="" data-wind-breakdown="true">`)
-    const breakdown = text(markup.slice(markup.indexOf('data-wind-breakdown'), markup.indexOf('id="', markup.indexOf('data-wind-breakdown') + 20)))
+    expect(markup).not.toMatch(/>Sector breakdown<\/button>/)
+    // Only the collapsed panel body is hidden; the breakdown has no disclosure of its own.
+    expect(markup.match(/hidden=""/g)).toHaveLength(1)
+    const breakdown = breakdownText(markup)
     // #204: only the three sector shares of moving time; the tack-unclear share lives in the upwind rows.
     expect(breakdown).toContain('P/C Upwind Reaching Downwind P 82% 12% 6% C 10% 10% 80%')
     expect(breakdown).not.toContain('Indet')

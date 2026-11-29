@@ -398,20 +398,14 @@ describe('Viewer TWD state', () => {
     const body = section()!.querySelector('[hidden]')!
     expect(body.querySelector('.wind-segments__filter')!.compareDocumentPosition(body.querySelector('.wind-context__info-row')!))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    const bodyOrder = ['.wind-context__info-row', '[data-wind-conclusion]', '.wind-metric-table', '.wind-breakdown']
+    const bodyOrder = ['.wind-context__info-row', '[data-wind-conclusion]', '[aria-label="Wind metrics"]', '[aria-label="Sector breakdown"]']
       .map((selector) => body.querySelector(selector)!)
     for (let index = 1; index < bodyOrder.length; index += 1) {
       expect(bodyOrder[index - 1].compareDocumentPosition(bodyOrder[index])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     }
-    const breakdownToggle = body.querySelector<HTMLButtonElement>('.wind-breakdown__toggle')!
-    const breakdownBody = () => body.querySelector<HTMLElement>('[data-wind-breakdown]')!
-    expect(breakdownToggle.getAttribute('aria-expanded')).toBe('false')
-    expect(breakdownBody().hidden).toBe(true)
-    await act(async () => breakdownToggle.click())
-    expect(breakdownToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(breakdownBody().hidden).toBe(false)
-    await act(async () => breakdownToggle.click())
-    expect(breakdownBody().hidden).toBe(true)
+    // #243: no disclosure; only the collapsed panel body itself hides the breakdown.
+    expect([...body.querySelectorAll('button')].map((button) => button.textContent)).not.toContain('Sector breakdown')
+    expect(body.querySelector('[aria-label="Sector breakdown"]')!.closest('[hidden]')).toBe(body)
     expect(section()!.querySelector('[data-wind-context-summary]')!.textContent).toBe('1 segment · TWD 090° · Upwind')
     const reference = () => `${section()!.querySelector('[data-wind-twd-value]')!.textContent} · ${section()!.querySelector('[data-wind-twd-source]')!.textContent}`
     const primaryRow = () => `${section()!.querySelector('[data-wind-role="primary"]')!.textContent} ${section()!.querySelector('[data-wind-conclusion-title]')!.textContent}`

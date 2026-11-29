@@ -4051,21 +4051,6 @@ button.start-fleet__label { width: 100%; min-height: 44px; padding: 0; border: 0
 .wind-metric-table tbody td { font-variant-numeric: tabular-nums; }
 .wind-metric-table .wind-metric-table__label { width: 46%; }
 .wind-metric-table--breakdown tbody th[scope="row"] { text-align: center; font-weight: 800; }
-.wind-breakdown { margin-top: 8px; }
-.wind-breakdown__toggle {
-  min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid #c8d7da;
-  border-radius: 7px;
-  color: #31515a;
-  background: #f7fafb;
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.wind-breakdown__toggle:focus-visible { outline: 2px solid #28788a; outline-offset: 2px; }
-.wind-breakdown__toggle[aria-expanded="true"] { background: #e3f0f2; }
 
 /* Admin Courses tool (Issue #242, increment 242.2) */
 .admin-course-import h2 { margin: 0 0 8px; font-size: 1rem; }

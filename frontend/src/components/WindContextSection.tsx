@@ -111,7 +111,6 @@ export function buildWindMetricRows(
       comparison: roles.includes('comparison') ? read('comparison') : '—',
     },
   })
-  const share = (name: 'upwind' | 'reaching' | 'downwind') => (role: Role) => formatWindShare(results[role]?.sectorShares?.[name])
   const available = (role: Role) => {
     const value = progress[role]
     return value?.status === 'available' ? value : null
@@ -129,7 +128,6 @@ export function buildWindMetricRows(
   const rows: MetricRow[] = []
   if (sector === 'upwind') {
     rows.push(
-      row('upwind-share', 'Upwind share', share('upwind')),
       row('progress', 'Progress to windward', progressMetres),
       row('distance', 'Distance', distance),
       row('efficiency', 'Efficiency', efficiency),
@@ -144,7 +142,6 @@ export function buildWindMetricRows(
     )
   } else if (sector === 'downwind') {
     rows.push(
-      row('downwind-share', 'Downwind share', share('downwind')),
       row('progress', 'Progress to leeward', progressMetres),
       row('distance', 'Distance', distance),
       row('efficiency', 'Efficiency', efficiency),
@@ -152,12 +149,7 @@ export function buildWindMetricRows(
       row('gybe-angle', 'Gybe angle', (role) => formatDegrees(results[role]?.downwind?.gybeAngleDegrees ?? null)),
     )
   } else {
-    rows.push(
-      row('upwind-share', 'Upwind share', share('upwind')),
-      row('reaching-share', 'Reaching share', share('reaching')),
-      row('downwind-share', 'Downwind share', share('downwind')),
-      row('distance', 'Distance', distance),
-    )
+    rows.push(row('distance', 'Distance', distance))
   }
   return rows.filter((entry) => roles.some((role) => entry.values[role] !== '—'))
 }
@@ -199,8 +191,6 @@ export default function WindContextSection({
   const [localExpanded, setExpanded] = useState(false)
   const expanded = panel?.expanded ?? localExpanded
   const [twdDetailExpanded, setTwdDetailExpanded] = useState(false)
-  const [breakdownExpanded, setBreakdownExpanded] = useState(false)
-  const breakdownId = useId()
   const [notesExpanded, setNotesExpanded] = useState(false)
   const localContentId = useId()
   const contentId = panel?.id ?? localContentId
@@ -359,39 +349,26 @@ export default function WindContextSection({
           </table>
         )}
 
-        {hint !== null && <p className="wind-context__hint" data-wind-axis-hint><strong>{formatTackAxisHint(hint)}</strong></p>}
+        <table className="wind-metric-table wind-metric-table--breakdown" aria-label="Sector breakdown">
+          <thead><tr>
+            <th scope="col" aria-label="Activity">P/C</th>
+            <th scope="col">Upwind</th>
+            <th scope="col">Reaching</th>
+            <th scope="col">Downwind</th>
+          </tr></thead>
+          <tbody>
+            {rows.map(({ role, result }) => (
+              <tr key={role} data-wind-role={role}>
+                <th scope="row" style={{ color: ACTIVITY_COLORS[role] }}>{roleLabel(role)}</th>
+                <td>{formatWindShare(result.sectorShares?.upwind)}</td>
+                <td>{formatWindShare(result.sectorShares?.reaching)}</td>
+                <td>{formatWindShare(result.sectorShares?.downwind)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
 
-        <div className="wind-breakdown">
-          <button
-            type="button"
-            className="wind-breakdown__toggle"
-            aria-expanded={breakdownExpanded}
-            aria-controls={breakdownId}
-            onClick={() => setBreakdownExpanded((current) => !current)}
-          >
-            Sector breakdown
-          </button>
-          <div id={breakdownId} hidden={!breakdownExpanded} data-wind-breakdown>
-            <table className="wind-metric-table wind-metric-table--breakdown" aria-label="Sector breakdown">
-              <thead><tr>
-                <th scope="col" aria-label="Activity">P/C</th>
-                <th scope="col">Upwind</th>
-                <th scope="col">Reaching</th>
-                <th scope="col">Downwind</th>
-              </tr></thead>
-              <tbody>
-                {rows.map(({ role, result }) => (
-                  <tr key={role} data-wind-role={role}>
-                    <th scope="row" style={{ color: ACTIVITY_COLORS[role] }}>{roleLabel(role)}</th>
-                    <td>{formatWindShare(result.sectorShares?.upwind)}</td>
-                    <td>{formatWindShare(result.sectorShares?.reaching)}</td>
-                    <td>{formatWindShare(result.sectorShares?.downwind)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        {hint !== null && <p className="wind-context__hint" data-wind-axis-hint><strong>{formatTackAxisHint(hint)}</strong></p>}
 
         <div id={notesId} ref={notesRef} className="maneuver-evidence__help" popover="auto"
           role="note" aria-labelledby={`${notesId}-title`} data-wind-notes
