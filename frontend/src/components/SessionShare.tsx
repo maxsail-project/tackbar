@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import type { SessionAccess, TemporarySessionShare } from '../types/session'
 import AboutControl, { PublicHeaderBrand } from './AboutControl'
@@ -122,6 +122,43 @@ export function SessionSharePanel({
   )
   const url = share ? temporaryShareUrl(share.path, origin) : null
   const [copyFeedback, setCopyFeedback] = useState('')
+  const panelRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const panel = panelRef.current
+    panel?.querySelector<HTMLElement>('button')?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      } else if (event.key === 'Tab' && panel) {
+        const focusable = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        if (focusable.length === 0) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (panel && event.target instanceof Node && !panel.contains(event.target)) {
+        panel.querySelector<HTMLElement>('button:not([disabled])')?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('focusin', onFocusIn)
+      trigger?.focus()
+    }
+  }, [])
 
   useEffect(() => setCopyFeedback(''), [url, status])
 
@@ -138,6 +175,7 @@ export function SessionSharePanel({
   return (
     <div className="share-panel-backdrop" role="presentation">
       <section
+        ref={panelRef}
         className="share-panel"
         role="dialog"
         aria-modal="true"

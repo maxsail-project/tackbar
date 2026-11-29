@@ -1,5 +1,5 @@
 import TackBarBrand from '../components/TackBarBrand'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   ActivityManeuverAnalyticsNotFoundError,
@@ -107,7 +107,7 @@ import { deriveStartAnalysisRows } from '../utils/startAnalysis'
 import { prefersReducedMotion, revealMapIfNeeded } from '../utils/mapReveal'
 import type { PublicCourseContext } from '../types/course'
 
-function useSessionRaceTimerEvents(access: SessionAccess) {
+function useSessionRaceTimerEvents(access: SessionAccess, onAccessError: (error: unknown) => void) {
   const accessKey = `${access.kind}:${access.token}`
   const [state, setState] = useState<{
     accessKey: string
@@ -123,6 +123,7 @@ function useSessionRaceTimerEvents(access: SessionAccess) {
       if (current) setState({ accessKey, status: 'ready', data })
     }).catch((error: unknown) => {
       if (current && !(error instanceof DOMException && error.name === 'AbortError')) {
+        onAccessError(error)
         setState({ accessKey, status: 'error', data: null })
       }
     })
@@ -130,7 +131,7 @@ function useSessionRaceTimerEvents(access: SessionAccess) {
       current = false
       controller.abort()
     }
-  }, [access.kind, access.token, accessKey])
+  }, [access.kind, access.token, accessKey, onAccessError])
 
   return state.accessKey === accessKey && state.status === 'ready' ? state.data : null
 }
@@ -138,7 +139,7 @@ function useSessionRaceTimerEvents(access: SessionAccess) {
 const NO_SESSION_COURSES: PublicCourseContext[] = []
 
 /** Session course contexts (#242); any failure leaves the Viewer without courses. */
-function useSessionCourses(access: SessionAccess): PublicCourseContext[] {
+function useSessionCourses(access: SessionAccess, onAccessError: (error: unknown) => void): PublicCourseContext[] {
   const accessKey = `${access.kind}:${access.token}`
   const [state, setState] = useState<{ accessKey: string, courses: PublicCourseContext[] }>({ accessKey, courses: NO_SESSION_COURSES })
 
@@ -148,14 +149,14 @@ function useSessionCourses(access: SessionAccess): PublicCourseContext[] {
     setState({ accessKey, courses: NO_SESSION_COURSES })
     getSessionCoursesForAccess(access, controller.signal).then((data) => {
       if (current) setState({ accessKey, courses: data.courses })
-    }).catch(() => {
-      if (current) setState({ accessKey, courses: NO_SESSION_COURSES })
+    }).catch((error: unknown) => {
+      if (current) { onAccessError(error); setState({ accessKey, courses: NO_SESSION_COURSES }) }
     })
     return () => {
       current = false
       controller.abort()
     }
-  }, [access.kind, access.token, accessKey])
+  }, [access.kind, access.token, accessKey, onAccessError])
 
   return state.accessKey === accessKey ? state.courses : NO_SESSION_COURSES
 }
@@ -172,6 +173,7 @@ function useActivityTrack(
   access: SessionAccess,
   activityId: string | null,
   cache: Map<string, ActivityTrack>,
+  onAccessError: (error: unknown) => void,
 ): TrackLoadState {
   const [state, setState] = useState<TrackLoadState>({
     activityId: null,
@@ -205,6 +207,7 @@ function useActivityTrack(
       setState({ activityId, status: 'ready', track })
     }).catch((error: unknown) => {
       if (!isCurrent || (error instanceof DOMException && error.name === 'AbortError')) return
+      onAccessError(error)
       setState({
         activityId,
         status: error instanceof ActivityTrackNotFoundError ? 'not-found' : 'error',
@@ -216,7 +219,7 @@ function useActivityTrack(
       isCurrent = false
       controller.abort()
     }
-  }, [access.kind, access.token, activityId, cache])
+  }, [access.kind, access.token, activityId, cache, onAccessError])
 
   return state
 }
@@ -225,6 +228,7 @@ function useContextualActivityTracks(
   access: SessionAccess,
   activityIds: string[],
   cache: Map<string, ActivityTrack>,
+  onAccessError: (error: unknown) => void,
 ) {
   const activityIdsKey = activityIds.join('\u0000')
   const [tracks, setTracks] = useState<Map<string, ActivityTrack>>(new Map())
@@ -251,6 +255,7 @@ function useContextualActivityTracks(
         setTracks((current) => new Map(current).set(activityId, track))
       }).catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
+        if (isCurrent) onAccessError(error)
         // Fleet context is optional; an unavailable track must not break the debrief.
       })
     })
@@ -259,7 +264,7 @@ function useContextualActivityTracks(
       isCurrent = false
       controllers.forEach((controller) => controller.abort())
     }
-  }, [access.kind, access.token, activityIdsKey, cache])
+  }, [access.kind, access.token, activityIdsKey, cache, onAccessError])
 
   return tracks
 }
@@ -465,6 +470,7 @@ function useActivityManeuvers(
   access: SessionAccess,
   activityId: string | null,
   cache: Map<string, ActivityManeuverAnalytics>,
+  onAccessError: (error: unknown) => void,
 ): ManeuverLoadState {
   const [state, setState] = useState<ManeuverLoadState>({
     activityId: null,
@@ -498,6 +504,7 @@ function useActivityManeuvers(
       setState({ activityId, status: 'ready', analytics })
     }).catch((error: unknown) => {
       if (!isCurrent || (error instanceof DOMException && error.name === 'AbortError')) return
+      onAccessError(error)
       setState({
         activityId,
         status: error instanceof ActivityManeuverAnalyticsNotFoundError
@@ -511,7 +518,7 @@ function useActivityManeuvers(
       isCurrent = false
       controller.abort()
     }
-  }, [access.kind, access.token, activityId, cache])
+  }, [access.kind, access.token, activityId, cache, onAccessError])
 
   return state
 }
@@ -589,12 +596,16 @@ function reconcileViewerAnalysisWindow(
   }
 }
 
+const ignoreAccessError = (_error: unknown) => {}
+
 export function SessionViewer({
   access,
   session,
+  onAccessError = ignoreAccessError,
 }: {
   access: SessionAccess
   session: SessionDetail
+  onAccessError?: (error: unknown) => void
 }) {
   const [primaryActivityId, setPrimaryActivityId] = useState(
     () => initialPrimaryActivityId(session.activities),
@@ -610,8 +621,8 @@ export function SessionViewer({
   const [speed, setSpeed] = useState<PlaybackSpeed>(5)
   const trackCache = useRef(new Map<string, ActivityTrack>()).current
   const maneuverCache = useRef(new Map<string, ActivityManeuverAnalytics>()).current
-  const sessionRaceTimerEvents = useSessionRaceTimerEvents(access)
-  const sessionCourses = useSessionCourses(access)
+  const sessionRaceTimerEvents = useSessionRaceTimerEvents(access, onAccessError)
+  const sessionCourses = useSessionCourses(access, onAccessError)
   // Session Starts and lines from VKX inference (#153), replaced by the course gun and start
   // line within a course time range (#242 D3) and labelled over the merged list.
   const { starts: sessionStarts, lines: sessionStartLines } = useMemo(() => {
@@ -639,6 +650,7 @@ export function SessionViewer({
     access,
     contextualActivityIds,
     trackCache,
+    onAccessError,
   )
 
   const primaryActivity = session.activities.find(
@@ -654,17 +666,19 @@ export function SessionViewer({
     () => buildActivityDisplayLabels(session.activities),
     [session.activities],
   )
-  const primaryTrackState = useActivityTrack(access, primaryActivityId || null, trackCache)
-  const comparisonTrackState = useActivityTrack(access, comparisonActivityId, trackCache)
+  const primaryTrackState = useActivityTrack(access, primaryActivityId || null, trackCache, onAccessError)
+  const comparisonTrackState = useActivityTrack(access, comparisonActivityId, trackCache, onAccessError)
   const primaryManeuverState = useActivityManeuvers(
     access,
     primaryActivityId || null,
     maneuverCache,
+    onAccessError,
   )
   const comparisonManeuverState = useActivityManeuvers(
     access,
     comparisonActivityId,
     maneuverCache,
+    onAccessError,
   )
   const primaryTrack = primaryTrackState.activityId === primaryActivityId
     && primaryTrackState.status === 'ready'
@@ -700,7 +714,9 @@ export function SessionViewer({
   // Activity/available-range reconciliation (#236): adjusted during render, before any window-
   // dependent computation, so no commit shows the new selection with the previous window.
   const [lastReconciliation, setLastReconciliation] = useState<AnalysisWindowReconciliation | null>(null)
-  const pendingReconciliation = needsAnalysisWindowReconciliation(
+  const primaryPending = primaryTrackState.activityId !== primaryActivityId
+    || primaryTrackState.status === 'loading' || primaryTrackState.status === 'idle'
+  const pendingReconciliation = (lastReconciliation === null || !primaryPending) && needsAnalysisWindowReconciliation(
     lastReconciliation,
     availableRange,
     comparisonActivityId,
@@ -1215,10 +1231,13 @@ export function SessionViewer({
     createTemporarySessionShare(access.token).then((share) => {
       setTemporaryShare(share)
       setShareStatus('ready')
-    }).catch(() => {
+    }).catch((error: unknown) => {
+      onAccessError(error)
       setShareStatus('error')
     })
   }
+
+  const lastMap = useRef<ReactElement | null>(null)
 
   if (!primaryActivity) {
     return <p className="empty-state">This Session has no Activities.</p>
@@ -1312,12 +1331,12 @@ export function SessionViewer({
         </p>
       )}
 
-      {primaryTrackLoading ? (
+      {primaryTrackLoading && lastMap.current ? lastMap.current : primaryTrackLoading ? (
         <section className="track-unavailable" aria-live="polite">
           <strong>Loading track…</strong>
         </section>
       ) : canReplay && primaryTrack ? (
-        <TrackMap
+        (lastMap.current = <TrackMap
           panelRef={mapPanelRef}
           primaryVisibleSamples={primaryWindowSamples}
           comparisonVisibleSamples={comparisonWindowSamples}
@@ -1369,7 +1388,7 @@ export function SessionViewer({
             step,
           ))}
           onTwsReset={() => setManualTwsKnots(null)}
-        />
+        />)
       ) : (
         <section className="track-unavailable" aria-live="polite">
           <strong>
@@ -1385,7 +1404,9 @@ export function SessionViewer({
 
       <SelectedManeuvers current={selectedManeuver} previous={previousManeuver} />
       <AnalysisWindow
-        availableRange={availableRange}
+        availableRange={primaryPending && lastReconciliation !== null
+          ? lastReconciliation.availableRange
+          : availableRange}
         analysisWindow={analysisWindow}
         primarySamples={primaryAvailableSamples}
         comparisonSamples={comparisonAvailableSamples}
@@ -1574,6 +1595,11 @@ export default function SessionViewerPage({
   const [session, setSession] = useState<SessionDetail | null>(null)
   const [access, setAccess] = useState<SessionAccess | null>(null)
   const [status, setStatus] = useState<PageStatus>('loading')
+  const onAccessError = useCallback((error: unknown) => {
+    if (error instanceof TemporaryAccessExpiredError) setStatus('temporary-expired')
+    else if (error instanceof TemporaryAccessUnavailableError) setStatus('temporary-unavailable')
+    else if (error instanceof SessionNotFoundError || error instanceof TemporaryAccessNotFoundError) setStatus('not-found')
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1660,7 +1686,7 @@ export default function SessionViewerPage({
     )
   }
 
-  return <SessionViewer key={`${accessKind}:${token}`} access={access} session={session} />
+  return <SessionViewer key={`${accessKind}:${token}`} access={access} session={session} onAccessError={onAccessError} />
 }
 
 export function SharedSessionUnavailable() {

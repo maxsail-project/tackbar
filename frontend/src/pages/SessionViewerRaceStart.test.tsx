@@ -188,6 +188,43 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')!.value).toBe('')
   })
 
+  it.each([
+    ['preserves the window', (_second: number) => true, 'R4'],
+    ['reconciles both race and window to the same bounds', (second: number) => second >= 1400, 'R4'],
+    ['reconciles the window outside the race', (second: number) => second <= 1250, 'all'],
+  ])('keeps R4 through Primary loading and %s', async (_description, includesSecond, expected) => {
+    recorded.b = includesSecond
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: ['a', 'b'].map((id) => ({
+      activity_id: id,
+      race_timer_events: [400, 800, 1200, 1600].flatMap((gun) => ([
+        { timestamp: new Date(at(gun)).toISOString(), event_type: 3 as const },
+        { timestamp: new Date(at(gun + 80)).toISOString(), event_type: 4 as const },
+      ])),
+      line_positions: [],
+    })) })
+    const makeTrack = (id: 'a' | 'b') => ({
+      activity_id: id,
+      samples: Array.from({ length: 1801 }, (_, second) => second)
+        .filter(recorded[id])
+        .map((second) => ({
+          utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second),
+          dist: 0, sog: 5, cog: 90, hdg: 90, heel: null, trim: null,
+        })),
+    })
+    const pending: ((track: ReturnType<typeof makeTrack>) => void)[] = []
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((_access, id) => id === 'b'
+      ? new Promise((resolve) => pending.push(resolve))
+      : Promise.resolve(makeTrack('a')))
+
+    await mountViewer()
+    await choose('Race', 'R4')
+    expect(raceValue()).toBe('R4')
+    await choose('My track', 'b')
+    expect(raceValue()).toBe('R4')
+    await act(async () => pending.forEach((resolve) => resolve(makeTrack('b'))))
+    expect(raceValue()).toBe(expected)
+  })
+
   it('seeks to the first instant of the clamped window when the available range starts after the Start (D2)', async () => {
     recorded.b = (second) => second >= GUN_1 + 20
     await mountViewer()

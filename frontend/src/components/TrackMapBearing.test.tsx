@@ -90,6 +90,7 @@ async function renderMap(
   historicalConditionsSample: HistoricalConditionsSample | null = null,
   onTwdGestureCommit = vi.fn(),
   onTwsStep = vi.fn(),
+  playbackTime = Date.parse(samples[0].utc),
 ) {
   await act(async () => root.render(<TrackMap
     primaryVisibleSamples={samples}
@@ -101,7 +102,7 @@ async function renderMap(
     primaryBoatPosition={{ lat: 0.25, lon: -30.72 }}
     comparisonBoatPosition={{ lat: 0.25, lon: -30.71 }}
     hasComparison
-    playbackTime={Date.parse(samples[0].utc)}
+    playbackTime={playbackTime}
     primarySog={5}
     primaryCog={90}
     primaryHeel={null}
@@ -135,6 +136,13 @@ function expectMarkerRotation(rotation: number) {
 }
 
 describe('wind-oriented map controls', () => {
+  it('keeps Weather detail open across replay ticks and sample changes', async () => {
+    await renderMap(reference, resolveTwdPresentation(reference, null), 'full', vi.fn(), vi.fn(), null, weather)
+    await act(async () => container.querySelector<HTMLButtonElement>('.map-conditions__chip')!.click())
+    await renderMap(reference, resolveTwdPresentation(reference, null), 'full', vi.fn(), vi.fn(), null, { ...weather, time: '2031-01-01T10:00:00Z' }, vi.fn(), vi.fn(), Date.parse(samples[1].utc))
+    expect(container.querySelector('[aria-label="Historical modelled conditions"]')).not.toBeNull()
+  })
+
   it('previews a desktop rotation continuously, then snaps and commits one manual correction', async () => {
     const onCommit = vi.fn()
     await renderMap(reference, resolveTwdPresentation(reference, null), 'full', vi.fn(), vi.fn(), null, weather, onCommit)
