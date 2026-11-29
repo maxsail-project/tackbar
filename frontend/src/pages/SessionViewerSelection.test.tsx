@@ -789,6 +789,28 @@ async function choose(label: string, activityId: string) {
   })
 }
 
+describe('Start fleet comparison (#250)', () => {
+  it.each(['original', 'temporary'] as const)('keeps P/C until explicit Compare, then replaces only C on %s access', async (accessKind) => {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [startTimerActivity('a', start + 5_000)] })
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId, samples: startApproachSamples({ behindAtGun: 5, gun: start + 5_000 }),
+    }))
+    await mountViewer(accessKind)
+    await choose('Compare', 'b')
+    const selected = () => [...container.querySelectorAll<HTMLSelectElement>('select')].map((select) => [select.getAttribute('aria-label'), select.value])
+    const before = selected()
+    await click('#analysis-start-button')
+    await click('[data-start-analysis-row="S1"] button')
+    await click('.start-fleet > button')
+    expect(container.querySelectorAll('[data-start-fleet-activity]')).toHaveLength(3)
+    await click('[data-start-fleet-activity="c"] button')
+    expect(selected()).toEqual(before)
+    await click('.start-fleet .contextual-activity-affordance button')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')!.value).toBe('c')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="My track"]')!.value).toBe('a')
+  })
+})
+
 async function chooseSpeed(speed: PlaybackSpeed) {
   const selector = container.querySelector<HTMLSelectElement>('select[aria-label="Playback speed test"]')
   expect(selector).not.toBeNull()

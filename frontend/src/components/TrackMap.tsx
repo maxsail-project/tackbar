@@ -9,6 +9,7 @@ import Map, {
 } from 'react-map-gl/maplibre'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import HistoricalConditionsControl from './HistoricalConditionsControl'
+import { ContextualActivityAffordance } from './ContextualActivityAffordance'
 import TwdControl from './TwdControl'
 import TwsControl from './TwsControl'
 import { formatAnalysisWindowDuration } from './AnalysisWindow'
@@ -380,20 +381,7 @@ export function openContextualActivityPopup(
   return activityId
 }
 
-export function ContextualActivityAffordance({
-  identity,
-  onCompare,
-}: {
-  identity: string
-  onCompare: () => void
-}) {
-  return (
-    <div className="contextual-activity-affordance">
-      <strong>{identity}</strong>
-      <button type="button" onClick={onCompare}>Compare</button>
-    </div>
-  )
-}
+export { ContextualActivityAffordance } from './ContextualActivityAffordance'
 
 export function MapTelemetryOverlay({
   hasComparison,

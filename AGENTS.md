@@ -66,6 +66,7 @@ The final report restates the branch used and the suggested commit subject
   context, Activity and Session collaboration, mobile Viewer, at most two analytically
   compared Activities, a shared GPS/UTC Analysis Window, replay and bounded visual
   analytics. The affected current specifications own detailed guarantees.
+  The selected Start's bounded Fleet table is the explicit exception for Cross, Dist and Line readings across visible Activities (#250).
 - An Activity is one possibly partial received track, requires a Sailor, and may reference
   a Boat. A Sailor may have multiple Activities in one Session. Do not automatically merge
   or split Activities, infer Boat identity from source metadata, or invent domain

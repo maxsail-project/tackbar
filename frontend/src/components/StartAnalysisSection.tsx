@@ -1,13 +1,16 @@
 import { useEffect, useId, useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import { START_ANALYSIS_CONFIG, type StartDetailFormat } from '../config/startAnalysis'
-import { formatFixed, formatRounded, formatSog, withTypographicMinus } from '../utils/numberFormat'
+import { formatFixed, formatRounded, withTypographicMinus } from '../utils/numberFormat'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { formatGpsTime } from '../utils/replay'
 import { sessionStartsInWindow } from '../utils/sessionStarts'
 import type { StartActivityMetrics, StartAnalysisRow, StartDetailRow, StartLineBias } from '../utils/startAnalysis'
 import { formatTwdSource } from '../utils/windContext'
+import { formatSignedOneDecimal, startSummaryCells } from '../utils/startSummaryFormat'
+export { formatStartCross, formatStartDistance, formatStartLinePercent } from '../utils/startSummaryFormat'
 import { formatAnalysisWindowDuration } from './AnalysisWindow'
+import StartFleetTable, { type StartFleetContext } from './StartFleetTable'
 
 type Role = 'primary' | 'comparison'
 
@@ -19,52 +22,7 @@ interface StartAnalysisSectionProps {
   analysisWindow: AnalysisWindowRange | null
   /** Same behaviour as tapping a Start label: seek to the gun and focus the map (#38 D11). */
   onSelect: (start: { label: string, time: number }) => void
-}
-
-/** Signed one-decimal value (`+2.5`, `−6.0`); a value that displays as zero stays unsigned. */
-function formatSignedOneDecimal(value: number | null) {
-  if (value === null) return '—'
-  const text = formatFixed(value, 1)
-  return value > 0 && text !== '0.0' ? `+${text}` : text
-}
-
-/** #38 D16/D26 Cross: compact seconds and crossing SOG, without an end-tolerance marker. */
-export function formatStartCross(seconds: number | null, sogKnots: number | null) {
-  return seconds === null ? '—' : `${formatSignedOneDecimal(seconds)}s · ${formatSog(sogKnots)}`
-}
-
-/** #38 D16 Dist at the gun with its unit (`+15.8 m`). */
-export function formatStartDistance(value: number | null) {
-  return value === null ? '—' : `${formatSignedOneDecimal(value)} m`
-}
-
-/** #38 D16 Line position with its unit (`87%`, may be below 0 or above 100). */
-export function formatStartLinePercent(value: number | null) {
-  return value === null ? '—' : `${formatRounded(value)}%`
-}
-
-/** Summary value cells with accessible names spelling the units (#204). */
-function startSummaryCells(metrics: StartActivityMetrics) {
-  const { crossSeconds, sogCrossKnots, distanceAtGunMeters, linePercent } = metrics
-  return [
-    {
-      key: 'cross',
-      text: formatStartCross(crossSeconds, sogCrossKnots),
-      ariaLabel: crossSeconds === null
-        ? 'Cross unavailable'
-        : `Cross ${formatSignedOneDecimal(crossSeconds)} seconds, SOG ${sogCrossKnots === null ? 'unavailable' : `${formatFixed(sogCrossKnots, 1)} knots`}`,
-    },
-    {
-      key: 'distance',
-      text: formatStartDistance(distanceAtGunMeters),
-      ariaLabel: `Distance to the line at the gun ${distanceAtGunMeters === null ? 'unavailable' : `${formatSignedOneDecimal(distanceAtGunMeters)} metres`}`,
-    },
-    {
-      key: 'line',
-      text: formatStartLinePercent(linePercent),
-      ariaLabel: `Line position at the gun ${linePercent === null ? 'unavailable' : `${formatRounded(linePercent)} percent`}`,
-    },
-  ]
+  fleet?: StartFleetContext
 }
 
 /** #38 D23 Fav: the favoured end by name, `Square`, or `—` without line or TWD. */
@@ -214,7 +172,7 @@ export function startAnalysisCaption(rows: readonly Pick<StartAnalysisRow, 'sour
   return courses === rows.length ? 'Starts from course · times UTC' : 'Starts from course and race timer · times UTC'
 }
 
-export default function StartAnalysisSection({ rows, analysisWindow, onSelect, panel }: StartAnalysisSectionProps) {
+export default function StartAnalysisSection({ rows, analysisWindow, onSelect, panel, fleet }: StartAnalysisSectionProps) {
   const [localExpanded, setExpanded] = useState(false)
   const expanded = panel?.expanded ?? localExpanded
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -324,6 +282,7 @@ export default function StartAnalysisSection({ rows, analysisWindow, onSelect, p
             </table>
           </div>
         )}
+        {windowRows.length > 0 && fleet && <StartFleetTable start={selectedRow} {...fleet} />}
         {selectedRow && <StartDetailTable row={selectedRow} />}
       </div>
     </section>
