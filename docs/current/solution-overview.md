@@ -38,6 +38,7 @@ flowchart TB
     COURSE["Session course contexts (per race)"]
     ACCESS["Consent and purpose-specific capabilities"]
     API["FastAPI: authorized read, personal writes / Admin APIs"]
+    EMAIL["Backend outbound email: consent requests, technical notices, Session results and welcome"]
     STORE[("Private persistence: JSON metadata, CSV.GZ tracks, originals, artifacts")]
 
     SAILOR -->|"owns"| ACT
@@ -57,6 +58,7 @@ flowchart TB
     ANALYTICS --> API
     CONTEXT --> API
     API --> STORE
+    ACCESS --> EMAIL
   end
 
   subgraph WEB["React / TypeScript web experience"]
@@ -69,7 +71,8 @@ flowchart TB
 
   PIPE --> ACT
   PIPE --> STORE
-  CONSENT --> ACCESS
+  PIPE --> EMAIL
+  CONSENT --> API
   PERSONAL --> API
   VIEWER --> API
   ADMIN --> API
@@ -79,6 +82,7 @@ flowchart TB
 
   GEO["Geoapify"] -.-> CONTEXT
   METEO["Open-Meteo"] -.-> CONTEXT
+  EMAIL --> SMTP["SMTP"] --> RECIPIENTS["Email recipients"]
 ```
 
 ## Reading the map
@@ -116,6 +120,11 @@ flowchart TB
   Sessions.
 - **Providers and storage are backend concerns.** The frontend consumes
   APIs, not private files; acquisition and context providers remain replaceable.
+- **Consent and outbound email use backend boundaries.** Web consent reaches
+  the backend through its API; backend email delivery passes through SMTP to
+  recipients. Email categories and consent behavior are defined in the
+  [Access and Consent](access-and-consent.md) and
+  [Ingestion and Data](ingestion-and-data.md) specifications.
 
 ## Authoritative specifications
 

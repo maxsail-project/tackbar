@@ -6,7 +6,7 @@ from app.models import Session
 from app.repositories.sessions import SessionRepository
 
 
-DEFAULT_RENEWAL_DAYS = 30
+DEFAULT_RENEWAL_DAYS = 90
 MAX_RENEWAL_DAYS = 365
 
 

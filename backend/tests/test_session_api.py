@@ -405,8 +405,8 @@ def test_capability_session_reports_renewed_expiry_on_subsequent_read(
     response = _get(f"/api/shared/sessions/{TOKEN}")
 
     assert response.status_code == 200
-    assert renewed.expires_at == renewal_time + timedelta(days=30)
-    assert response.json["session_access_expires_at"] == "2031-07-31T12:00:00Z"
+    assert renewed.expires_at == renewal_time + timedelta(days=90)
+    assert response.json["session_access_expires_at"] == "2031-09-29T12:00:00Z"
 
 
 def test_visibility_changes_on_next_capability_read_without_membership_change(monkeypatch: pytest.MonkeyPatch, temporary_directory: Path) -> None:

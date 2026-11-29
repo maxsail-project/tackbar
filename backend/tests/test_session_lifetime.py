@@ -37,10 +37,10 @@ def test_renew_session_uses_now_baseline_and_changes_only_expiration(
     repository = _repository(temporary_directory / "sessions.json")
     service = SessionLifetimeService(repository, clock=lambda: NOW)
 
-    renewed = service.renew_session("session-1", days=60)
+    renewed = service.renew_session("session-1")
     repeated = service.renew_session("session-1", days=30)
 
-    assert renewed.expires_at == NOW + timedelta(days=60)
+    assert renewed.expires_at == NOW + timedelta(days=90)
     assert repeated.expires_at == NOW + timedelta(days=30)
     assert repeated.created_at == datetime(2026, 1, 1, tzinfo=timezone.utc)
     assert repeated.activity_ids == ["activity-1"]

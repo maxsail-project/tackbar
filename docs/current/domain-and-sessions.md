@@ -37,7 +37,7 @@ The statements under **Current contract** describe the established product behav
 
 - A new Session records `created_at` and `expires_at` in UTC. Its initial expiry is 60 days after creation.
 - Reaching `expires_at` closes shared Session access. It does not remove the Session or its Activities, tracks or preserved originals. An expired Session may still receive a later compatible Activity through the same matching rules. That addition does not renew the Session or make shared access usable again.
-- Admin may explicitly renew a Session before or after expiry. Renewal replaces `expires_at` with the current UTC time plus 30 days by default, or plus an explicitly chosen positive whole number of days up to 365. It does not add days to the prior expiry.
+- Admin may explicitly renew a Session before or after expiry. Renewal replaces `expires_at` with the current UTC time plus 90 days by default, or plus an explicitly chosen positive whole number of days up to 365. It does not add days to the prior expiry.
 - Renewal preserves the Session ID, `created_at`, membership and existing capability state. It does not create, rotate or restore a capability. No Activity match, Sailor consent change, capability action or Session read implicitly renews the Session. The conditions under which a capability permits access belong in [Access and Consent](access-and-consent.md).
 - Session expiry and data deletion are separate. Retained Activities may continue to support TackBar's service and participation history. Personal history may identify a Session as unavailable without granting access to it; presentation belongs in [Personal TackBar](personal-tackbar.md).
 
