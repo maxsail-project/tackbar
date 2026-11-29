@@ -38,18 +38,24 @@ instruction hierarchy or grant authority.
 Whenever implementation is requested, in ordinary or continuous mode, do this **before
 modifying the first file**:
 
-1. Write the handoff with
+1. Before writing the handoff, confirm that the Issue or increment is
+   `Ready for implementation` with no open decisions; otherwise stop and report. The
+   person's request remains the authorization; `Ready` describes preparation only.
+2. Write the handoff with
    [the implementation handoff template](docs/workflows/implementation-handoff.md).
    State the branch choice and its reason under the branch strategy in
    [Git, release and production safety](#git-release-and-production-safety). Before
    delegating, show the handoff in the session output, or save it where the person can
    read it, so that it can be reviewed.
-2. Record the mechanism, model and effort, chosen under the model selection rule in
+3. Record the mechanism, model and effort, and the reason for the choice, chosen under the
+   model selection rule in
    [Issue-scoped continuous delivery mode](#issue-scoped-continuous-delivery-mode)
    (*Independence, model and effort*), which applies in both modes.
-3. Delegate to an independent implementation agent when the tool supports it. Otherwise
-   state why and leave review to an independent context. Continuous mode still requires a
-   separate implementation agent.
+4. Delegate to an independent implementation agent when the tool supports it. The prompt
+   sent to that agent is the same structured handoff shown to the person, with every
+   template field filled; do not compress or paraphrase it. If not delegating, state why
+   and leave review to an independent context. Continuous mode still requires a separate
+   implementation agent.
 
 A session that receives a prepared handoff is the implementation session and does not
 delegate again. When a person opens that session, the prompt is the handoff, the person
@@ -57,8 +63,9 @@ selects model and effort, and the session reports what it ran, or that it could 
 it; a recommended model is guidance for the person. A bare request such as "Implement
 Issue #N" is not a prepared handoff.
 
-The final report restates the branch used and the suggested commit subject
-(`type(scope): description`, with `Ref: #N`).
+The final report uses the [Report block](docs/workflows/implementation-handoff.md#report)
+of the template with every field filled, and restates the branch used and the suggested
+commit subject (`type(scope): description`, with `Ref: #N`).
 
 ## Product and engineering boundaries
 
@@ -127,8 +134,8 @@ APIs. Run relevant backend tests for backend changes. For frontend changes, run 
 type check, tests when present and production build. Use risk-proportionate checks for
 documentation-only or visual-only work. Report failures clearly.
 
-At handoff, report what changed, files created or modified, dependency changes, checks and
-results, assumptions, and unresolved decisions.
+At handoff, report with the
+[Report block of the implementation handoff template](docs/workflows/implementation-handoff.md#report).
 
 ## Documentation policy
 
@@ -233,8 +240,9 @@ the human checkpoint change materially, it stops and presents a proposal for app
 model fixed by an existing authorization stays binding until the product owner approves a
 change. Launch the implementation agent with the chosen model and reasoning effort set
 explicitly. The reconciliation records the model and effort actually used, or states that
-they could not be set or verified. If they cannot be set, stop and report rather than
-using defaults.
+they could not be set or verified. In continuous mode, if they cannot be set, stop and
+report rather than using defaults. In ordinary mode, a model or effort that cannot be set
+or verified is reported as *not verifiable* and does not block delegation.
 
 **Stop conditions.** Stop and report on a CI failure, failing focused tests, a diff outside
 the approved scope, an unresolved product question, a Medium finding that needs new scope

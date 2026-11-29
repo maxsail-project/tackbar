@@ -22,7 +22,7 @@ For a new or revised Issue, use the current [Product / Engineering Increment for
 
 ## 5. Hand off a defined increment
 
-After the specific delta is approved and the preparation gate passes, write a compact, source-referenced development handoff with the [implementation handoff and report template](implementation-handoff.md). The [playbook](../playbook.md#hand-off-a-bounded-increment) explains the handoff; [AGENTS.md](../../AGENTS.md#implementation-start) governs the implementation start and delegation, and its [model selection rule](../../AGENTS.md#issue-scoped-continuous-delivery-mode) governs model and effort. Avoid copying the Issue or prescribing unnecessary internal steps.
+After the specific delta is approved and the preparation gate passes, write a compact, source-referenced development handoff with the [implementation handoff and report template](implementation-handoff.md), and forward that same text to the implementation agent unchanged. The [playbook](../playbook.md#hand-off-a-bounded-increment) explains the handoff; [AGENTS.md](../../AGENTS.md#implementation-start) governs the implementation start and delegation, and its [model selection rule](../../AGENTS.md#issue-scoped-continuous-delivery-mode) governs model and effort. Avoid copying the Issue or prescribing unnecessary internal steps.
 
 ## 6. Respect responsibilities and evidence
 

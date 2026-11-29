@@ -15,7 +15,7 @@ Copy these blocks when implementation is requested. [AGENTS.md](../../AGENTS.md#
 - Git responsibilities:
 - Impact:
 - Mechanism:
-- Model and effort:
+- Model, effort and reason:
 - Test strategy:
 - Full regression:
 - Stop conditions:
@@ -25,12 +25,14 @@ Copy these blocks when implementation is requested. [AGENTS.md](../../AGENTS.md#
 ## Report
 
 ```markdown
-- Changed files:
-- Branch used:
+- Changed files (paste `git status --short` output):
+- Branch used and reason:
 - Model and effort actually used (or not verifiable):
-- Checks and results:
+- Checks and results (on the final state; state any not re-run after the last edit):
+- Review (who reviewed the diff, not the implementer, and the result):
 - Dependency changes:
 - Assumptions:
 - Open questions:
 - Suggested commit: `type(scope): description` + `Ref: #N`
+- Suggested commands (not run by the implementation agent): `git add <exact paths from git status --short>` and `git commit -m "type(scope): description" -m "Ref: #N"`
 ```
