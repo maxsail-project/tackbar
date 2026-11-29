@@ -1,12 +1,13 @@
 # Implementation handoff and report template
 
-Copy these blocks when implementation is requested. [AGENTS.md](../../AGENTS.md#implementation-start) governs when they are required, who implements, how model and effort are chosen, and Git authority; this template grants none. Fill every field, writing `None` where nothing applies, and link sources instead of copying them.
+Copy these blocks when implementation is requested. [AGENTS.md](../../AGENTS.md#implementation-start) governs when they are required, who implements, how model and effort are chosen, and Git authority; this template grants none. In `Readiness`, the coordinator records the Issue status and open decisions found in the existing D11 check. Fill every field, writing `None` where nothing applies, and link sources instead of copying them.
 
 ## Handoff
 
 ```markdown
 - Issue / increment:
 - Verified baseline SHA:
+- Readiness:
 - Delta:
 - Constraints:
 - Authorized documentation:

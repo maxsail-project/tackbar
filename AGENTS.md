@@ -199,9 +199,11 @@ release name remains in force, and no v0.8 family name has been decided.
 ## Issue-scoped continuous delivery mode
 
 Continuous delivery mode is opt-in. It applies only to one Issue for which the product
-owner has recorded an explicit continuous-mode authorization as a comment on that Issue.
-There is no standing or type-wide authorization; without that comment, every other rule
-in this file applies unchanged.
+owner has recorded an explicit continuous-mode authorization as a comment on that Issue,
+posted from the product owner's own account or confirmed by the product owner in the
+coordinating session. An assistant-recorded comment on the product owner's behalf is
+insufficient by itself. There is no standing or type-wide authorization; without that
+authorization, every other rule in this file applies unchanged.
 
 **Eligibility.** Only Issues in `Ready for implementation` with closed decisions and an
 impact of Low or Medium. High-impact Issues follow the ordinary flow. The impact is the one
