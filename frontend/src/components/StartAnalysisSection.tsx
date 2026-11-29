@@ -61,9 +61,9 @@ export function formatStartTimingNote(shortTimingMs: number | null) {
   return shortTimingMs === null ? '' : `⚠ Ends +${formatAnalysisWindowDuration(shortTimingMs)}`
 }
 
-/** Offset column label in compact seconds: `−15s` … `+15s`, `0s` for the gun (#38 D17). */
+/** Offset column label in compact seconds: `−15s` … `+15s`, `Gun` for the zero offset (#38 D17, #253). */
 export function formatStartOffset(seconds: number) {
-  if (seconds === 0) return '0s'
+  if (seconds === 0) return 'Gun'
   return `${seconds > 0 ? `+${seconds}` : withTypographicMinus(String(seconds))}s`
 }
 

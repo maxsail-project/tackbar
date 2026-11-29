@@ -351,7 +351,7 @@ describe('Start detailed table (#38.2)', () => {
   }
 
   it('formats offsets and each configured value format', () => {
-    expect(offsetsSeconds.map(formatStartOffset)).toEqual(['−15s', '−5s', '0s', '+5s', '+15s'])
+    expect(offsetsSeconds.map(formatStartOffset)).toEqual(['−15s', '−5s', 'Gun', '+5s', '+15s'])
     expect([5.04, null].map((value) => formatStartDetailValue(value, 'fixed1'))).toEqual(['5.0', '—'])
     expect([2.46, -6, 0.04].map((value) => formatStartDetailValue(value, 'signed1'))).toEqual(['+2.5', '−6.0', '0.0'])
     expect([359.6, 359.4, 0.4, -1].map((value) => formatStartDetailValue(value, 'direction'))).toEqual(['0', '359', '0', '359'])
@@ -362,7 +362,7 @@ describe('Start detailed table (#38.2)', () => {
   it('has indicator, untitled P/C and offset headers, P/C rows per indicator and one upwind lead row', async () => {
     const { table, unmount } = await selectedDetail(rows)
     expect([...table.querySelectorAll('thead th')].map((header) => header.textContent))
-      .toEqual(['Indicator', 'Activity', '−15s', '−5s', '0s', '+5s', '+15s'])
+      .toEqual(['Indicator', 'Activity', '−15s', '−5s', 'Gun', '+5s', '+15s'])
     expect(table.querySelectorAll('thead th .maneuver-event-table__sr-only')).toHaveLength(2)
     const groups = [...table.querySelectorAll('tbody')]
     expect(groups.map((group) => group.getAttribute('data-start-detail-indicator'))).toEqual(['sog', 'distance', 'hdg', 'cog', 'heel', 'windwardGap'])
