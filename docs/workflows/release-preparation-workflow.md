@@ -1,47 +1,90 @@
 # Release Preparation Workflow
 
 This document defines the reusable TackBar workflow for preparing a release for
-publication handoff.
+publication handoff: how an already-delivered set of changes is prepared for
+publication.
 
 It applies after the intended release functionality has been implemented,
 reviewed, validated as required and represented by GitHub Issues closed as
 `completed`.
 
 Release preparation is a documentation, traceability, validation and
-publication-preparation activity. It is not a feature-development phase and
-does not repeat functional acceptance of already completed work.
+publication-preparation activity. It is not a feature-development phase;
+completed work enters it under the accepted delivery boundary in section 3.
 
-## 1. Inputs
+## 1. Role and procedure order
 
-A release preparation task must provide:
+[`agents/release-preparer.md`](../../agents/release-preparer.md) defines the
+Release Preparer's purpose, authority, inputs, preconditions, forbidden
+actions, failure conditions and completion report, including the
+continuous-mode derivation of version and release name and the documentation
+authority that invocation supplies. This workflow is the only home of the
+procedure, its steps and its review checklists.
 
-- the release version;
-- the release name or already-decided family naming sufficient to resolve it
-  unambiguously;
-- the previous published release/tag as the comparison boundary;
-- current `main` as the preparation target.
+Use this deterministic order:
 
-Accepted delivered work is represented by relevant GitHub Issues closed as
-`completed` whose implementation is actually contained in the release range.
+1. Read and inspect the sources in section 2.
 
-A release-preparation Issue may be supplied. If none exists, an explicitly
-invoked Release Preparer may create it from repository evidence.
+2. Resolve and validate the requested version and release name.
 
-Under the Issue-scoped continuous delivery mode in `AGENTS.md`, a recorded
-continuous-mode authorization covering release preparation supplies the version
-(latest published tag plus one patch within the current family) and the release name
-(family plus the subtitle recorded in the delivering Issue), with the safeguards
-defined there.
+3. Determine and record the previous published release boundary.
 
-Invoking the Release Preparer for one concrete release authorizes the mandatory
-release-relevant documentation review and all evidence-based documentation
-updates defined by this workflow. No additional per-file approval is required.
+4. Resolve current `main` and record its commit SHA.
 
-The release-preparation Issue is an audit and work-tracking artifact. It must
-not invent product scope.
+5. Inspect commits between the previous release and current `main`.
 
-This workflow defines how an already-delivered set of changes is prepared for
-publication.
+6. Identify the GitHub Issues closed as `completed` whose delivered work is
+   actually contained in that range (section 4).
+
+7. Verify that open, `not_planned`, duplicate or unrelated Issues are not being
+   treated as delivered release scope.
+
+8. Locate the matching release-preparation Issue or, when none exists, create
+   one from repository evidence; record its contents and apply and verify its
+   labels as section 7 defines.
+
+   Every role [precondition](../../agents/release-preparer.md#preconditions)
+   must be verified before step 9 changes release documentation. Steps 1 to 8
+   carry out most of those checks; a precondition without its own step, such
+   as precondition 10, is verified at that point.
+
+9. Perform the mandatory release-relevant documentation consistency review,
+   classify every release-relevant document reviewed and any distinct finding
+   within it, and reconcile documentation according to section 5. If any
+   document or finding is classified `BLOCKED`, stop under the role's failure
+   conditions.
+
+10. Create or update the requested release entry in `CHANGELOG.md`, preserving
+    its established bilingual structure (section 5, *Changelog*).
+
+11. Add the required flat `### Issues` list to each self-contained language
+    block of the new release entry (section 5, *Changelog*).
+
+12. Prepare publication metadata according to section 8.
+
+13. Run validation proportionate to the release preparation and report only
+    checks actually executed (section 6).
+
+14. Prepare the release candidate according to section 9: review the diff,
+    verify delivered scope, stage, commit, push and verify remote `main`.
+
+15. Perform the final release-preparation consistency review in section 10.
+
+16. If the final preparation review passes, record the completed preparation
+    result in the release-preparation Issue and close it as `completed`
+    (section 7).
+
+17. Verify that:
+
+    - the release-preparation Issue is closed;
+    - the release-preparation Issue carries `release-preparation` and
+      `group:operations` as its only `group:*` label;
+    - remote `main` still contains the exact preparation commit;
+    - the requested tag does not exist;
+    - the corresponding GitHub Release does not exist.
+
+18. Report `READY_FOR_PUBLICATION` when the publication readiness gate in
+    section 11 is met. Publication follows section 12.
 
 ## 2. Source of truth
 
@@ -49,20 +92,17 @@ Before making release-preparation changes:
 
 1. Read `AGENTS.md`.
 2. Read `agents/release-preparer.md`.
-3. Read `docs/ai-development-guidelines.md`.
-4. Use `docs/current/index.md` to read the specifications affected by the
+3. Read this workflow.
+4. Read `docs/ai-development-guidelines.md`.
+5. Use `docs/current/index.md` to read the specifications affected by the
    delivered changes; read specialist guidance and historical provenance only
-   when materially needed for the review.
-5. Read other relevant governing documentation referenced by `AGENTS.md`.
-6. Inspect current `main`.
-7. Inspect the commits between the previous published release boundary and
-   current `main`.
-8. Inspect the completed GitHub Issues whose delivered implementation is
-   contained in that range.
-9. Inspect the relevant implementation and tests when needed to verify release
+   when materially needed for the review (role precondition 11).
+6. Read other relevant governing documentation referenced by `AGENTS.md` and
+   all governing repository instructions applicable to the delivered changes.
+7. Perform the inspections of current `main`, the commit range, the completed
+   GitHub Issues and the release-preparation Issue in section 1, steps 4 to 8.
+8. Inspect the relevant implementation and tests when needed to verify release
    traceability or documentation accuracy.
-10. Inspect the release-preparation Issue when supplied, or locate/create it as
-    defined by the Release Preparer procedure.
 
 When the review concerns production deployment semantics or status, also
 inspect `docs/production-runbook.md`, `.github/workflows/deploy-production.yml`
@@ -77,31 +117,35 @@ because it is related to the release theme.
 
 ## 3. Accepted delivery boundary
 
-An Issue closed as `completed` represents accepted delivered work under the
-repository governance model.
+The accepted-delivery principle is defined in the role file's
+[Purpose](../../agents/release-preparer.md#purpose). Any required
+implementation review, automated validation and manual validation are
+considered complete before an Issue is closed as `completed`.
 
-Any required implementation review, automated validation and manual validation
-are considered complete before that Issue is closed as `completed`.
-
-Release preparation therefore does not require a second functional approval of
-completed Issues.
-
-The release workflow still verifies release integrity.
+Release preparation still verifies release integrity.
 
 For each completed Issue included in a release, the Release Preparer must
 confirm that:
 
 - its delivered implementation is actually contained in the release candidate;
-- its release description is consistent with the delivered behavior;
+- release documentation, including its release description, accurately
+  represents and is consistent with its delivered behavior;
 - it is not interpreted more broadly than its actual delivered scope;
 - it has not been superseded by contradictory repository evidence.
 
-If objective evidence shows that a completed Issue is not actually represented
-by the release candidate, or that its implementation and documentation are
-materially inconsistent, release preparation must stop and report `BLOCKED`.
+The Release Preparer must also confirm that:
 
-Do not reopen product acceptance merely because completed work is being
-packaged into a release.
+- pending or non-delivered Issues are not presented as delivered;
+- no objective contradiction exists between delivered implementation,
+  the affected current specifications and the prepared release description.
+
+If objective evidence shows that a completed Issue is not actually represented
+by the release candidate, that its implementation and documentation are
+materially inconsistent, or that such a contradiction exists, stop and report
+`BLOCKED`.
+
+Reopening product decisions or completed product acceptance merely because
+completed work is entering a release is a forbidden action in the role file.
 
 ## 4. Establish delivered release scope
 
@@ -117,21 +161,17 @@ Determine the release contents from repository evidence:
 - affected authoritative `docs/current/` specifications;
 - the release-preparation Issue when available.
 
-Open Issues are pending/proposed work and must not be presented as delivered.
-
-Issues closed as `not_planned`, duplicate or another non-delivery reason must
-not be presented as delivered release scope.
-
-A completed Issue is eligible for release inclusion only when its delivered
-implementation is actually contained in the candidate.
+Open Issues are pending/proposed work. Which Issues may be presented as
+delivered is governed by role preconditions 7 and 8 and the role's forbidden
+actions: only a completed Issue whose delivered implementation is actually
+contained in the candidate.
 
 Do not infer release scope solely from Issue titles, labels, Project ordering,
-release themes or proximity in time.
+release themes or proximity in time, and do not use GitHub Project ordering as
+release scope.
 
-If delivered scope cannot be established from repository evidence, report
-`BLOCKED`.
-
-Do not guess.
+If delivered scope cannot be established from repository evidence, the role's
+failure conditions apply.
 
 ## 5. Mandatory release-relevant documentation consistency review
 
@@ -140,15 +180,15 @@ the combined release. This release-wide review is mandatory and is not limited
 to files named by individual completed Issues.
 
 Issue-level documentation-impact notes are advisory input. Inspect them, but do
-not treat them as either exhaustive or as a restriction on release-relevant
-reconciliation.
+not treat them as either exhaustive or as a restriction on this release-wide
+responsibility or on release-relevant reconciliation.
 
-The review may include affected current specifications, `README.md`,
-`ROADMAP.md`, `CHANGELOG.md`, `AGENTS.md`, workflows and guidelines under
-`docs/`, and other repository documentation materially affected by the release.
-Historical requirements and decisions are reviewed when a specific provenance
-or discrepancy question warrants it. Do not expand into arbitrary unrelated
-documentation.
+The review may include affected current specifications and genuinely
+release-relevant `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `AGENTS.md`,
+workflows and guidelines under `docs/`, and other repository documentation
+materially affected by the release. Historical requirements and decisions are
+reviewed when a specific provenance or discrepancy question warrants it. Do not
+expand the review into arbitrary unrelated documentation.
 
 Use only accepted delivered evidence to establish the correct documentation
 state:
@@ -160,133 +200,153 @@ state:
 - closed decisions or preserved historical sources when materially needed to
   explain provenance, supersession or a discrepancy.
 
-Classify every release-relevant document reviewed, and any distinct finding
-within it, and record the classification in the release-preparation Issue or
-preparation report:
+Assign one classification to every release-relevant document reviewed, and to
+any distinct finding within it, and record the classification in the
+release-preparation Issue or preparation report:
 
 - `CURRENT`: the documentation already states the accepted current behavior;
 - `UPDATE`: current-facing documentation is stale, incomplete or missing, and
   accepted evidence establishes the correction unambiguously;
 - `HISTORICAL — PRESERVE`: the documentation accurately records behavior,
-  validation or a decision at an earlier point and must remain historical;
+  validation or a decision at an earlier point, must remain historical and
+  must not be rewritten as if it were current;
 - `POST-DEPLOYMENT — DEFER`: the fact can only be established after publication
   or deployment and must not be claimed during preparation;
 - `BLOCKED`: reconciliation would require a new product decision, resolution of
   conflicting semantics, retroactive authorization to rewrite history, a
   product-code change or validation evidence that does not exist.
 
-Apply every `UPDATE` as part of preparation without requesting separate
-per-file approval. Examples include an affected current specification that
-omits an accepted delivered change, release-specific wording in `README.md` or
+Apply every `UPDATE` as part of preparation under the role's documentation
+authority. Examples include an affected current specification that omits an
+accepted delivered change, release-specific wording in `README.md` or
 `ROADMAP.md` (both are intentionally version-independent and point to GitHub
 Releases), stale operational guidance or a roadmap that still presents delivered
-evolution as pending. Preserve accurate historical requirements and decisions.
+evolution as pending. Preserve accurate historical (versioned) requirements and
+decisions.
 
-For `HISTORICAL — PRESERVE`, keep the accurate historical source unchanged and,
-when necessary, update the affected current specification. Old
-requirements, manual validation records, release decisions and historical
-changelog entries do not become false merely because later behavior evolved.
+For `HISTORICAL — PRESERVE`, keep and retain the accurate historical source
+or record unchanged and, when necessary, update the affected current
+specification instead. Old requirements, manual validation records, release
+decisions and historical changelog entries do not become false merely because
+later behavior evolved.
 
-For `POST-DEPLOYMENT — DEFER`, record the deferred fact but do not claim that
-the release is deployed, production health has passed, manual production
-feature validation has occurred or production is running the new version,
-unless that fact already exists independently before preparation and is
-relevant. This classification does not by itself block
-`READY_FOR_PUBLICATION`.
+For `POST-DEPLOYMENT — DEFER`, unless the fact already exists independently
+before preparation and is relevant, record the deferred fact and do not claim
+that the release is deployed, production health has passed, manual production
+feature validation has occurred or production is running the new version. A
+deferred fact does not by itself block `READY_FOR_PUBLICATION`.
 
-For `BLOCKED`, stop rather than inventing semantics or validation evidence,
-making a new product decision, changing product code or rewriting accurate
-history. Release preparation may correct documentation only when accepted
-evidence clearly establishes which current-facing wording is stale and what
-the correction is.
+For `BLOCKED`, stop under the role's failure conditions. Release preparation
+may correct documentation only when accepted evidence clearly establishes which
+current-facing wording is stale and what the correction is.
 
 Release preparation must not use documentation changes to justify unintended
 implementation.
 
 ### Current functional-specification route
 
-The [domain index](../current/index.md) routes the Release Preparer to the
-current specifications affected by the combined
-release. Read those domains and any cross-domain contract they change; do not
-require all eight specifications or all historical release chapters for a
-routine release. The affected `docs/current/` specifications govern present
-functional behavior. Versioned requirements and decisions remain accessible
-and preserved for provenance, supersession questions, durable rationale or a
-specific contradiction requiring investigation; they are not routine
-reconciliation inputs or competing current functional authorities.
+Use the [domain index](../current/index.md) to identify each current functional
+specification genuinely affected by the combined release. Read those
+specifications and any cross-domain contract they change, not every domain file
+by default; do not require all eight specifications or all historical release
+chapters for a routine release. The affected `docs/current/` specifications
+govern present functional behavior.
 
-Establish delivered scope from completed product Issues, the candidate commit
-range, relevant implementation and tests, recorded validation and affected
-current specifications. For each included Issue, verify its approved scope is
-actually contained in the candidate and described accurately. When that Issue
-explicitly approved a functional-contract change and its implementation
-increment was governed by the prospective `AGENTS.md` policy, verify the
-increment updated necessary code, directly relevant regression tests and the
-affected current specification together. An earlier accepted increment is not
-retroactively subject to the same-increment rule, but its affected current
-specification must accurately reflect accepted behavior before handoff. Record
-a post-cutover omission as a process finding even if preparation can correct
-the specification unambiguously; the correction is not retroactive increment
-compliance. A completed Issue supplies accepted delivery, not a reason for a second
-functional approval; open Issues and code-only behavior do not approve new
-product semantics.
+Versioned requirements and decisions remain accessible and preserved
+provenance. Consult them when a specific ambiguity, supersession question,
+durable rationale, historical claim or contradiction requires investigation;
+they are not routine reconciliation inputs or competing current functional
+authorities, and their blanket reading or reconciliation is not required for a
+routine release. Preserve accurate historical wording. Closed durable
+decisions, where relevant, remain evidence of rationale rather than a second
+mutable current functional specification.
 
-The mandatory release-wide documentation review and its existing five
-classifications still apply. Classify a missing, stale or contradictory
-current specification as `UPDATE` only when accepted evidence establishes an
-unambiguous correction that fits this role's narrow release-relevant
-documentation authority. Otherwise classify it `BLOCKED` and stop; do not
-choose product semantics, alter code, invent validation or rewrite accurate
-history. Preserve historical versioned requirements/decisions as
-`HISTORICAL — PRESERVE` when reviewed and accurate for their time. Continue
-reviewing materially affected README, ROADMAP, CHANGELOG, guidelines, runbooks
-and workflows; Issue documentation-impact notes remain advisory. Before
-`READY_FOR_PUBLICATION`, verify the affected current specifications accurately
-represent accepted delivered contracts and all required `UPDATE` findings are
-complete. CHANGELOG content, exact bilingual GitHub Release body, validation,
-publication handoff and deployment-evidence rules stay as specified below.
+Trace each included, completed product Issue through its approved scope,
+delivered candidate commits, relevant code and tests, recorded validation and
+the affected current specification, and verify that its approved scope is
+actually contained in the candidate and described accurately. A completed Issue
+represents accepted delivery; this check verifies release inclusion and
+accurate documentation, not a second functional approval. Open Issues and
+code-only behavior or observations do not establish a new product contract or
+approve new product semantics.
+
+For an explicitly approved functional-contract change in an implementation
+increment governed by the prospective `AGENTS.md` policy, verify that the
+increment updated the necessary code, directly relevant regression tests and
+the affected `docs/current/` specification together. Earlier accepted
+increments are not retroactively required to have made that same-increment
+edit, but their affected current specification must accurately describe
+accepted behavior before release handoff. Record a post-cutover same-increment
+omission as a process finding, even if preparation can correct the
+specification unambiguously; a later correction does not retroactively make
+that increment compliant.
+
+The mandatory release-wide documentation review and its five classifications
+still apply. Classify a missing, stale or contradictory current specification
+as `UPDATE`, and apply it, only when accepted delivered evidence establishes
+the wording as an unambiguous correction that fits this role's narrow
+release-relevant documentation authority. Otherwise, including when the
+correction requires a new product decision, code change, missing validation or
+resolution of materially conflicting evidence, classify it `BLOCKED` and stop
+under the role's failure conditions; do not use release preparation to invent
+acceptance or silently repair an implementation increment.
+Preserve historical versioned requirements/decisions as
+`HISTORICAL — PRESERVE` when reviewed and accurate for their time.
+
+Continue the release-wide review of genuinely affected README, ROADMAP,
+CHANGELOG, guidelines, runbooks and workflows; Issue-level
+documentation-impact notes remain advisory. Before `READY_FOR_PUBLICATION`,
+verify the affected current specifications accurately represent accepted
+delivered contracts and all required `UPDATE` findings are complete. The
+classification, `CHANGELOG.md` content, exact bilingual GitHub Release body,
+validation, publication handoff and deployment-evidence rules stay as
+specified in this workflow.
 
 ### Production deployment evidence
 
 Release preparation and repository documentation must not create a second
 mutable source of truth for production deployment state.
 
-The GitHub Release and immutable tag establish publication. Successful
-execution of `.github/workflows/deploy-production.yml` for that exact published
-release is authoritative evidence that it completed the standard application
-deployment path and the technical checks owned by that workflow. It is not
-evidence that release-specific manual functional production validation
-occurred. The workflow and `scripts/deploy-production.sh` retain responsibility
-for validating the exact immutable release tag and commit, building the
-intended release, publishing the frontend, restarting the backend and
-completing the technical health check.
+- the GitHub Release and immutable tag establish that a release was published;
+- successful execution of `.github/workflows/deploy-production.yml` for that
+  exact published release is authoritative evidence that it completed the
+  standard application deployment path and the workflow-owned technical
+  checks; it is not evidence of release-specific manual functional production
+  validation;
+- the deployment workflow and `scripts/deploy-production.sh` retain
+  responsibility for validating the exact immutable release tag and commit,
+  building the intended release, publishing the frontend, restarting the
+  backend and completing the technical health check;
+- `docs/production-runbook.md` should describe the durable production model
+  and operational requirements, but static documentation must not become a
+  mutable deployment-status ledger;
+- documentation must not require a follow-up repository commit merely to
+  record a transient deployment-status transition, such as replacing
+  `deployment pending` with `deployed`;
+- GitHub Actions must not commit or push documentation changes;
+- no Release Finalizer, mandatory post-release Issue or post-release
+  documentation gate is part of the lifecycle;
+- later production confirmations are outside the release lifecycle and must
+  not be represented as a pending release state or gate.
 
-`docs/production-runbook.md` should describe the durable production model and
-operational requirements. Prefer temporally stable wording, such as stating
-that production deployment is performed from an immutable published release
-through the production deployment workflow. Do not require a follow-up
-repository commit merely to replace transient wording such as
-`deployment pending` with `deployed`.
+Prefer temporally stable wording such as stating that production deployment is
+performed from an immutable published release through the production deployment
+workflow. A future publication or deployment fact remains
+`POST-DEPLOYMENT — DEFER` during preparation.
 
-GitHub Actions must not commit or push documentation changes. Do not introduce
-a Release Finalizer, mandatory post-release Issue or post-release documentation
-gate. Later production confirmations are outside the release lifecycle and must
-not be represented as a pending release state or gate.
-
-The normal release lifecycle closes when the exact published release completes
-the production deployment workflow and its technical health checks. Later
-production confirmations are operational checks outside that lifecycle. They
-do not create a release gate or state, Finalizer, post-release Issue,
+The normal release lifecycle closes when that workflow succeeds for the exact
+published release and its technical health checks pass. Later production
+confirmations are operational checks outside the release lifecycle; they do
+not create another release gate or state, Finalizer, post-release Issue,
 documentation commit, or change to the published GitHub Release or
-`CHANGELOG.md` entry.
-
-If a production confirmation reveals a defect, record it as a Bug Issue and
-handle the correction through the normal hot-fix or release process. Automated
-production smoke testing with controlled DEMO data or identities is explicitly
-deferred future work and is not part of the current deployment contract.
+`CHANGELOG.md` entry. If a confirmation reveals a defect, record it as a Bug
+Issue and handle the correction through the normal hot-fix or release process.
+Automated production smoke tests using controlled DEMO data or identities are
+explicitly deferred future work, not a current release-preparation or
+deployment requirement and not part of the current deployment contract.
 
 Future release-preparation metadata, newly prepared `CHANGELOG.md` entries and
-GitHub Release bodies must not use generic transient lifecycle states such as
+GitHub Release bodies MUST NOT use generic transient lifecycle states such as
 `Release-ready — production validation pending`, `deployment pending` or
 `pending production validation`. They must instead describe delivered
 behavior, accepted validation evidence, known limitations and any durable
@@ -310,18 +370,16 @@ Open GitHub Issues are the canonical inventory of pending work.
 
 During release preparation:
 
-- verify that Issues presented as delivered are closed as `completed`;
-- verify that their implementation is actually contained in the release;
 - preserve open Issues as pending/proposed work;
-- do not present duplicate, `not_planned` or unrelated Issues as delivered;
-- report stale or inconsistent Issue state when it affects release integrity;
-- do not change unrelated Issues;
-- do not promote pending work;
-- do not use GitHub Project ordering as release scope.
+- report stale or inconsistent Issue state when it affects release integrity.
 
-The Release Preparer must not close product Issues merely to make them eligible
-for the release. Product Issues must already have completed their delivery
-lifecycle.
+Product Issues must already have completed their delivery lifecycle. Section 9
+verifies that Issues presented as delivered are closed as `completed` and
+contained in the release, and section 4 excludes GitHub Project ordering as
+release scope. The role file's forbidden actions cover presenting duplicate,
+`not_planned` or unrelated Issues as delivered, changing unrelated Issues,
+promoting pending work and closing product Issues merely to make them
+release-eligible.
 
 ### Roadmap
 
@@ -338,8 +396,9 @@ accurately.
 
 ### Changelog
 
-Add the release entry to `CHANGELOG.md` following the repository's existing
-structure and language conventions.
+Create or update the requested release entry in `CHANGELOG.md` following the
+repository's existing structure and language conventions, preserving its
+established bilingual structure.
 
 The entry must:
 
@@ -353,10 +412,9 @@ The entry must:
 - include only durable operational notes intrinsic to using the release;
 - avoid claiming future or unimplemented work.
 
-Every newly prepared release entry must contain a flat `### Issues` section in
-each self-contained language block.
-
-Use:
+The current changelog is bilingual. Every newly prepared release entry must
+contain, in each self-contained language block, its own flat `### Issues`
+section in this form, while preserving the established release structure:
 
 ```markdown
 ### Issues
@@ -376,34 +434,33 @@ Include only Issues that:
 - are closed as `completed`; and
 - have delivered work actually contained in the release.
 
-Do not include:
+Do not list:
 
 - open Issues;
-- duplicate Issues;
 - Issues closed as `not_planned`;
+- duplicate Issues;
 - merely related Issues;
-- deferred or future work.
+- pending, deferred or future work.
 
-Do not add categories, priorities or release-target metadata to the Issues
-section.
+Do not add Product/Process subsections, categories, priorities or
+release-target metadata to the `### Issues` section.
 
-Do not rewrite historical `CHANGELOG.md` entries solely to backfill Issue
-references.
+Rewriting historical `CHANGELOG.md` entries only to backfill Issue references
+is a forbidden action in the role file.
 
 ## 6. Release-preparation validation
 
 Release-preparation validation is distinct from implementation validation.
 
-Completed Issues already represent accepted delivered work.
+The Release Preparer SHOULD reuse recorded implementation validation evidence
+from completed Issues and repository history when documenting release
+confidence.
 
-The Release Preparer should reuse recorded implementation validation evidence
-when describing release confidence and must not repeat functional acceptance
-solely because the work is entering a release.
+The Release Preparer MUST NOT claim or imply that implementation tests or
+checks were executed or rerun during release preparation when they were not.
 
-Do not claim that implementation checks were executed during release
-preparation when they were not.
-
-Use a risk-based validation scope appropriate to the preparation changes.
+Use a risk-based validation scope appropriate to the preparation changes, and
+run only the checks proportionate to the release-preparation work itself.
 
 At minimum, validate:
 
@@ -430,58 +487,66 @@ At minimum, validate:
 - absence of generic transient production-validation states from future
   release metadata, changelog entries and GitHub Release bodies.
 
+Depending on the release, checks may also include release scope reconciliation
+and remote-state verification.
+
 Run focused automated checks when release-preparation changes could affect
 executable repository behavior.
 
-A documentation-only preparation normally does not require repeating a full
-product regression suite when the completed Issues already carry valid
-implementation validation evidence.
+Do not automatically rerun the full product regression suite solely because a
+release is being prepared. A documentation-only preparation normally does not
+require repeating a full product regression suite when the completed Issues
+already carry valid implementation validation evidence.
 
-A previous full regression gate may be cited as prior implementation validation
-when supported by repository evidence.
+A previous full regression gate may be reported as prior implementation
+validation when supported by repository evidence.
 
-If implementation validation evidence for a completed Issue is missing,
-materially inconsistent or contradicted by current repository evidence, report
-`BLOCKED`.
-
-Do not invent validation evidence or silently repeat product acceptance.
+If implementation validation evidence for a completed Issue is missing or
+otherwise unusable as described in the role's failure conditions, stop and
+report `BLOCKED`; do not silently repeat product acceptance instead.
 
 ## 7. Release-preparation Issue
 
-Each prepared release must have one matching release-preparation Issue.
+Each prepared release must have one matching release-preparation Issue. The
+role file's inputs define when it is supplied or created.
 
-When none exists, the explicitly invoked Release Preparer may create it from
-repository evidence.
+The release-preparation Issue is an audit and work-tracking artifact. It exists
+to record the preparation process, not to approve product functionality already
+accepted through completed Issues, and it must not invent product scope.
 
 The preparation Issue must record at minimum:
 
 - release version;
 - release name;
 - previous published boundary;
-- preparation target;
-- delivered scope;
+- current preparation target;
+- delivered changes and scope;
 - included completed Issues;
+- required documentation work;
 - required documentation-review work and where its classifications will be
   recorded;
+- required release-preparation validation and release-preparation checks;
 - validation evidence;
-- release-preparation checks;
 - explicit non-goals;
 - publication metadata or a reference to it.
 
-The release-preparation Issue exists to record the preparation process, not to
-approve product functionality already accepted through completed Issues.
+Record these when the Issue is located or created (section 1, step 8); record
+items that depend on later steps, such as validation evidence and publication
+metadata, when those steps complete.
 
-Whether the Release Preparer creates or locates the preparation Issue, it must
-carry `group:operations` as its only `group:*` label and `release-preparation`.
-The Release Preparer applies whichever of the two is missing, replaces any other
-`group:*` label with `group:operations`, leaves non-group labels unchanged, and
-verifies both labels on the Issue after creating or locating
-it and again before reporting `READY_FOR_PUBLICATION`. Issue template default
-labels apply only to the web form, so an Issue created through a connector or
-API must not be assumed to have them. These labels classify the preparation
-Issue only; they do not define release scope (see section 4).
+Whether the Release Preparer creates or locates the preparation Issue, ensure
+it carries `group:operations` as its only `group:*` label and
+`release-preparation`. Apply whichever of the two is missing, replace any other
+`group:*` label with `group:operations`, and leave non-group labels unchanged.
+Issue template default labels apply only to the web form, so do not assume that
+an Issue created through a connector or API has them. After creating the Issue,
+or after locating it, read its labels back and verify both are present; verify
+them again before reporting `READY_FOR_PUBLICATION` (section 1, step 17). These
+labels classify the preparation Issue only; they do not define release scope
+(see section 4).
 
-When release preparation completes successfully, the Release Preparer must:
+When release preparation completes successfully, after the final consistency
+review in section 10 passes, the Release Preparer must:
 
 1. record the completed preparation result;
 2. record the preparation commit SHA;
@@ -490,74 +555,101 @@ When release preparation completes successfully, the Release Preparer must:
 5. record the validation actually performed;
 6. record the proposed tag and publication metadata;
 7. close the release-preparation Issue as `completed`;
-8. verify that the Issue is closed.
+8. verify that the Issue is closed, together with the other checks in
+   section 1, step 17.
 
 If preparation is blocked, the Issue remains open unless another explicit
 repository rule requires otherwise.
 
 ## 8. Prepare publication metadata
 
-Prepare, but do not publish:
+Prepare the following; publication itself follows section 12:
 
 - release version;
 - release name;
 - proposed immutable Git tag;
-- GitHub Release body;
+- GitHub Release body taken from the complete corresponding `CHANGELOG.md`
+  release entry;
 - known limitations;
 - durable operational notes intrinsic to using the release, when applicable;
 - a short deployment or publication checklist when useful.
 
 The newly prepared `CHANGELOG.md` release entry is the authoritative source for
-the GitHub Release body.
+the GitHub Release body. The Release Preparer MUST prepare the publication body
+from the complete corresponding bilingual release entry in `CHANGELOG.md`.
 
-The GitHub Release body MUST be the complete corresponding bilingual release
-entry from `CHANGELOG.md`, preserving:
+The prepared GitHub Release body MUST preserve:
 
-- the English block;
-- the Spanish block;
-- the separator between those language blocks;
+- the complete English release block;
+- the complete Spanish release block;
+- the separator between the two language blocks;
 - all release-section headings;
-- Issues;
+- Added / Changed or equivalent release sections when present;
+- the flat `### Issues` section in each language block;
 - Validation / Validación;
-- limitations;
+- known limitations;
 - durable operational notes intrinsic to using the release, when present;
-- wording and Markdown structure.
+- the exact wording and Markdown structure of the prepared changelog entry.
 
-The terminal `---` used only to separate this release from the next historical
-entry in `CHANGELOG.md` is excluded from the GitHub Release body.
+The Publisher-facing release body MUST NOT:
 
-The internal `---` separating the English and Spanish blocks is preserved.
+- summarize the changelog entry, or be generated as a separate concise
+  summary;
+- shorten it;
+- rewrite it;
+- editorialize it;
+- omit one language;
+- omit Issue traceability;
+- omit validation or limitations;
+- introduce parallel release prose that can drift from `CHANGELOG.md`.
 
-Do not generate a separate summary, shortened version or editorialized release
-body.
+The final `---` used only to separate this release from the next historical
+entry in `CHANGELOG.md` is not part of the GitHub Release body.
+
+The internal `---` separating the English and Spanish blocks IS part of the
+GitHub Release body.
 
 Publication metadata must not introduce product claims beyond the delivered
 completed Issues and current repository evidence.
 
-Before preparation is complete, verify that the prepared GitHub Release body
-matches the corresponding `CHANGELOG.md` entry exactly except for the terminal
-changelog separator.
+Before preparation is complete and before reporting `READY_FOR_PUBLICATION`,
+the Release Preparer MUST verify that the prepared GitHub Release body is
+identical to the corresponding complete `CHANGELOG.md` release entry, excluding
+only that terminal changelog separator.
+
+The release-preparation Issue must record either:
+
+- the exact prepared GitHub Release body; or
+- an unambiguous statement that the publication body is the complete
+  corresponding `CHANGELOG.md` entry at the preparation commit, excluding only
+  its terminal separator.
 
 ## 9. Prepare the release candidate
 
 After documentation and metadata are prepared:
 
-1. review the intended release-preparation diff;
-2. confirm that only release-preparation files are changed;
-3. stage only the exact intended files;
-4. never use `git add .`, `git add -A` or equivalent broad staging;
-5. create the release-preparation commit using repository conventions;
-6. confirm remote `main` has not moved incompatibly;
-7. push only the preparation commit to `main` without force;
-8. verify that remote `main` contains the exact preparation commit.
+1. review the intended release-preparation diff for release scope,
+   traceability and consistency;
+2. verify that every Issue presented as delivered is closed as `completed`, is
+   actually contained in the release candidate and is described accurately in
+   the release documentation;
+3. verify that no pending, unrelated or deferred work is presented as
+   delivered;
+4. confirm that only release-preparation files are changed;
+5. stage only the exact intended files, without the broad staging the role file
+   forbids;
+6. create the release-preparation commit using repository commit conventions;
+7. confirm remote `main` has not moved incompatibly;
+8. push only the preparation commit to `main` without force;
+9. verify that remote `main` contains the exact preparation commit and record
+   its SHA.
 
 Release preparation must remain mechanically separate from product
 implementation.
 
-If product-code changes are required to make the release coherent, stop and
-report `BLOCKED`.
-
-Do not implement those fixes during release preparation.
+If product-code changes are required to make the release coherent, the role's
+failure conditions apply, and its forbidden actions exclude implementing those
+fixes during release preparation.
 
 ## 10. Final release-preparation consistency review
 
@@ -583,6 +675,7 @@ Verify at minimum:
 - both English and Spanish release blocks are present in the publication body;
 - Issue traceability and Validation / Validación are present in the publication
   body;
+- publication metadata is consistent;
 - other modified release documentation is consistent;
 - the mandatory documentation review covers the combined release;
 - every release-relevant document and distinct finding has been classified;
@@ -601,7 +694,8 @@ Verify at minimum:
 - validation evidence is represented accurately;
 - checks claimed as executed were actually executed;
 - no product scope was introduced during release preparation;
-- the preparation commit contains only intended preparation changes;
+- repository state is consistent;
+- the preparation diff and commit contain only intended preparation changes;
 - the proposed tag does not already exist;
 - the corresponding GitHub Release does not already exist;
 - production deployment has not occurred as part of preparation.
@@ -617,35 +711,33 @@ If any objective inconsistency remains, report `BLOCKED`.
 The release reaches `READY_FOR_PUBLICATION` when all of the following are true:
 
 - delivered release scope has been established from repository evidence;
-- all included product Issues are closed as `completed`;
-- release documentation is reconciled;
+- all included product Issues, that is all delivered Issues listed for the
+  release, are closed as `completed`;
+- their implementation is actually contained in the release candidate;
+- release documentation is prepared, reconciled, complete and consistent;
 - the mandatory release-relevant documentation review is complete;
 - every release-relevant document and distinct finding is classified, every
   `UPDATE` is complete and no `BLOCKED` classification remains;
 - `CHANGELOG.md` is complete;
-- completed-Issue traceability is correct;
+- completed-Issue traceability is correct and consistent;
 - publication metadata is prepared;
 - the GitHub Release body matches the complete corresponding bilingual
   `CHANGELOG.md` release entry exactly, excluding only the terminal changelog
   separator;
 - required release-preparation validation has passed;
-- the preparation commit is present on remote `main`;
+- the preparation commit is present and verified on remote `main`;
 - the final release-preparation consistency review has passed;
 - the release-preparation Issue is closed as `completed`;
-- the proposed release tag does not exist;
-- the GitHub Release does not exist;
-- production deployment has not occurred as part of preparation.
+- the proposed release tag does not exist and has not been created or
+  published;
+- the GitHub Release does not exist and has not been created or published;
+- production deployment has not occurred, including as part of preparation.
 
-The Release Preparer then reports:
-
-```text
-Status: READY_FOR_PUBLICATION
-```
+The Release Preparer then reports `Status: READY_FOR_PUBLICATION` with the
+completion report defined in the role file.
 
 There is no additional functional approval gate between successful release
 preparation and publication.
-
-Completed product Issues already represent accepted delivered work.
 
 No Release Finalizer, post-release Issue, documentation-finalization gate or
 follow-up documentation commit is required to reach or preserve this state.
@@ -654,164 +746,36 @@ follow-up documentation commit is required to reach or preserve this state.
 
 Release publication is always a separate explicit operation.
 
-The Release Preparer must not invoke publication automatically, except when a
-continuous-mode authorization recorded under `AGENTS.md` also covers publication.
+The role file forbids invoking publication automatically outside an authorized
+continuous-mode chain. When a continuous-mode authorization recorded under
+`AGENTS.md` also covers publication, publication follows
+`agents/release-publisher.md` as a separate role step.
 
-After `READY_FOR_PUBLICATION`, publication may be handed off by explicitly
-invoking the Release Publisher.
-
-For example:
+After `READY_FOR_PUBLICATION`, publication requires a separate explicit
+instruction that invokes the Release Publisher, for example:
 
 ```text
 Publish v0.7.4
 ```
 
-constitutes authorization only for the narrow publication operations defined in
-`agents/release-publisher.md`.
+That instruction constitutes authorization only for the narrow publication
+operations defined in `agents/release-publisher.md`, and publication must
+follow that file.
 
-The Release Publisher remains responsible for:
+The Release Publisher remains responsible for the following, which it may
+perform only according to `agents/release-publisher.md`:
 
 - verifying publication preconditions;
-- creating the immutable version tag;
-- pushing the tag;
-- creating the GitHub Release;
+- creating the approved immutable version tag;
+- pushing the approved tag;
+- creating the corresponding GitHub Release;
 - verifying publication.
 
 Release preparation does not authorize production deployment.
 
-If publication triggers production deployment, successful execution of the
-production deployment workflow for the exact published release is the
-authoritative deployment evidence. Static repository documentation is not a
-second deployment-status ledger, and GitHub Actions must not commit or push a
-status update back to the repository.
-
-## 13. Actions outside release preparation
-
-Release preparation must not:
-
-- implement product functionality;
-- change backend or frontend behavior;
-- change API contracts;
-- change persistence semantics;
-- change consent semantics;
-- change Session semantics;
-- fix implementation defects;
-- change unrelated documentation;
-- rewrite accurate historical documentation as current;
-- claim publication, deployment, production health, production feature
-  validation or a new production version before that fact is established;
-- use documentation reconciliation to choose product semantics or make a new
-  product decision;
-- add a Release Finalizer, mandatory post-release Issue or post-release
-  documentation gate;
-- make GitHub Actions commit or push documentation changes;
-- make static documentation a second mutable deployment-status ledger;
-- represent a later production confirmation or manual production validation as
-  a pending release state or lifecycle gate;
-- reopen completed product acceptance merely because work is entering a
-  release;
-- require a second functional PASS for completed Issues;
-- create, move or publish Git tags;
-- create or publish a GitHub Release;
-- deploy to production;
-- alter production runtime data or configuration;
-- promote open or deferred Issues;
-- close product Issues merely to make them release-eligible;
-- close unrelated Issues;
-- stage unrelated files;
-- perform unrelated commits, merges or pushes.
-
-An explicitly invoked Release Preparer may perform only the exact-path staging,
-preparation commit and `main` push defined in `agents/release-preparer.md` for
-the requested release.
-
-It may close only the matching release-preparation Issue after successful
-preparation.
-
-An explicitly invoked Release Publisher may create and push the approved tag
-and create the corresponding GitHub Release only according to
-`agents/release-publisher.md`.
-
-## 14. Failure handling
-
-Report `BLOCKED` when any required release-preparation condition cannot be
-verified or satisfied.
-
-Examples include:
-
-- release version missing or ambiguous;
-- release name cannot be resolved from established repository evidence;
-- previous published boundary cannot be determined;
-- current `main` cannot be resolved;
-- delivered release scope cannot be established;
-- an Issue presented as delivered is not closed as `completed`;
-- a completed Issue presented as delivered is not actually contained in the
-  release candidate;
-- open, duplicate, `not_planned`, deferred or unrelated work would need to be
-  presented as delivered;
-- release documentation materially contradicts delivered implementation;
-- release-relevant documentation cannot be reconciled without a new product
-  decision, resolution of conflicting semantics or a product-code change;
-- accepted delivered evidence does not establish a required documentation
-  correction unambiguously;
-- documentation reconciliation would require nonexistent validation evidence or
-  retroactive authorization to rewrite an accurate historical source;
-- required implementation validation evidence is missing or materially
-  inconsistent;
-- product-code changes would be required during release preparation;
-- a conflicting release-preparation Issue exists;
-- the intended preparation diff contains unrelated changes;
-- staging, commit, push or remote verification fails;
-- remote `main` moves incompatibly;
-- the release-preparation Issue cannot be recorded or closed correctly;
-- the requested tag already exists;
-- the corresponding GitHub Release already exists;
-- another required preparation precondition cannot be verified.
-
-Prefer `BLOCKED` over guessing.
-
-Do not broaden scope, invent product decisions, invent validation evidence,
-modify implementation code or publish artifacts to work around a failure.
-
-## 15. Completion report
-
-On successful preparation, report:
-
-```text
-Status: READY_FOR_PUBLICATION
-Version: <version>
-Release: <release name>
-Previous boundary: <tag>
-Preparation target: <main SHA before preparation>
-Preparation issue: CLOSED — <URL>
-Preparation commit: <commit SHA>
-Remote main: <verified SHA>
-Included Issues: <closed/completed Issues>
-Documentation review: <classifications, updates and deferred findings>
-Validation: <release-preparation checks and results>
-Proposed tag: <tag>
-Publication metadata: <release-notes/limitations summary>
-Next action: Publish <version>
-```
-
-On failure, report:
-
-```text
-Status: BLOCKED
-Failed step: <step>
-Cause: <specific reason>
-Repository state: <relevant state>
-Preparation issue: <URL or not created>
-Required action: <smallest required human/project action>
-```
-
-Do not report `READY_FOR_PUBLICATION` unless:
-
-- release scope is established;
-- all delivered Issues listed for the release are closed as `completed`;
-- their implementation is actually contained in the release candidate;
-- release documentation is complete and consistent;
-- the preparation commit is verified on remote `main`;
-- the release-preparation Issue is closed as `completed`;
-- the proposed tag has not been published;
-- the corresponding GitHub Release has not been published.
+If the published release is later deployed, including when publication
+triggers production deployment, successful execution of the production
+deployment workflow for the exact published release, not a follow-up
+documentation commit, is the authoritative deployment evidence. Static
+repository documentation is not a second deployment-status ledger, and GitHub
+Actions must not commit or push a status update back to the repository.
