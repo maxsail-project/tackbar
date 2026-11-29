@@ -3910,8 +3910,10 @@ input:focus-visible {
 .start-fleet__boat-column { width: 30%; }
 .start-fleet__table th,
 .start-fleet__table td { padding: 8px 3px; white-space: normal; overflow-wrap: anywhere; }
-.start-fleet__table .start-fleet__boat { text-align: left; font-weight: 600; }
-.start-fleet__label { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.start-fleet__table tbody th,
+.start-fleet__table tbody td { padding-top: 0; padding-bottom: 0; }
+.start-fleet__table th.start-fleet__boat { text-align: left; font-weight: 600; }
+.start-fleet__label { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; text-align: left; }
 button.start-fleet__label { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .start-fleet__identity { display: flex; align-items: center; gap: 3px; min-width: 0; min-height: 44px; }
 .start-fleet__role { flex: 0 0 0.8em; text-align: center; }

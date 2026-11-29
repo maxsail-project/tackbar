@@ -174,11 +174,56 @@ describe('bounded Start fleet (#250)', () => {
     await act(async () => root.unmount())
   })
 
-  it('reserves the same marker and ellipsized label space with a 44px minimum for every row', () => {
-    const css = readFileSync('src/styles.css', 'utf8')
-    expect(css).toMatch(/\.start-fleet__role\s*\{[^}]*flex:\s*0 0 0\.8em/)
-    expect(css).toMatch(/\.start-fleet__identity\s*\{[^}]*display:\s*flex;[^}]*min-height:\s*44px/)
-    expect(css).toMatch(/\.start-fleet__identity \.start-fleet__label\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1/)
-    expect(css).toMatch(/\.start-fleet__label\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/)
+  it('left-aligns span and button labels after the same marker slot in compact 44px rows', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/styles.css', 'utf8')
+    document.head.append(style)
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(<StartFleetTable {...context} start={rows[0]} />))
+      await act(async () => (container.querySelector('button') as HTMLElement).click())
+      for (const id of ['p', 'c', 'n']) {
+        const row = container.querySelector(`[data-start-fleet-activity="${id}"]`)!
+        const cell = row.querySelector('th')!
+        const identity = cell.querySelector('.start-fleet__identity')!
+        const marker = identity.querySelector('.start-fleet__role')!
+        const label = identity.querySelector('.start-fleet__label')!
+        const identityStyle = getComputedStyle(identity)
+        const markerStyle = getComputedStyle(marker)
+        const labelStyle = getComputedStyle(label)
+        expect(label.tagName).toBe(id === 'n' ? 'BUTTON' : 'SPAN')
+        expect(getComputedStyle(cell).textAlign).toBe('left')
+        expect(labelStyle.textAlign).toBe('left')
+        expect(identityStyle.display).toBe('flex')
+        expect(identityStyle.alignItems).toBe('center')
+        expect(identityStyle.gap).toBe('3px')
+        expect(identityStyle.minHeight).toBe('44px')
+        expect(markerStyle.flexGrow).toBe('0')
+        expect(markerStyle.flexShrink).toBe('0')
+        expect(parseFloat(markerStyle.flexBasis)).toBeCloseTo(0.8 * parseFloat(markerStyle.fontSize))
+        expect(identity.children[1]).toBe(label)
+        expect(parseFloat(labelStyle.minWidth)).toBe(0)
+        expect(labelStyle.flexGrow).toBe('1')
+        expect(parseFloat(labelStyle.paddingLeft || '0')).toBe(0)
+        expect(parseFloat(labelStyle.marginLeft || '0')).toBe(0)
+        expect(labelStyle.overflow).toBe('hidden')
+        expect(labelStyle.textOverflow).toBe('ellipsis')
+        expect(labelStyle.whiteSpace).toBe('nowrap')
+        if (id === 'n') expect(labelStyle.minHeight).toBe('44px')
+        for (const valueCell of row.querySelectorAll('th, td')) {
+          const cellStyle = getComputedStyle(valueCell)
+          expect(cellStyle.paddingTop).toBe('0px')
+          expect(cellStyle.paddingBottom).toBe('0px')
+          expect(cellStyle.paddingLeft).toBe('3px')
+        }
+      }
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+      style.remove()
+    }
   })
 })
