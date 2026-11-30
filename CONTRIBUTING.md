@@ -33,7 +33,7 @@ The local development workflow is described in [`docs/local-runbook.md`](docs/lo
 
 ### Privacy and security
 
-Never put private pilot data in a public Issue or pull request: no participant names or emails, GPS tracks, access links, credentials or tokens. If something could expose participant data or disrupt the service, email [hello@tackbar.eu](mailto:hello@tackbar.eu) instead of opening a public Issue.
+Never put private pilot data in a public Issue or pull request: no participant names or emails, GPS tracks, access links, credentials or tokens. Report vulnerabilities through the private process in [SECURITY.md](SECURITY.md). For other operational concerns that could disrupt the service, email [hello@tackbar.eu](mailto:hello@tackbar.eu) instead of opening a public Issue.
 
 ### Questions
 
@@ -70,7 +70,7 @@ El flujo de desarrollo local se describe en [`docs/local-runbook.md`](docs/local
 
 ### Privacidad y seguridad
 
-No publiques datos privados del piloto en un Issue o pull request público: ni nombres o emails de participantes, ni tracks GPS, enlaces de acceso, credenciales o tokens. Si algo pudiera exponer datos de participantes o afectar al servicio, escribe a [hello@tackbar.eu](mailto:hello@tackbar.eu) en lugar de abrir un Issue público.
+No publiques datos privados del piloto en un Issue o pull request público: ni nombres o emails de participantes, ni tracks GPS, enlaces de acceso, credenciales o tokens. Informa de vulnerabilidades mediante el proceso privado de [SECURITY.md](SECURITY.md). Para otros problemas operativos que puedan afectar al servicio, escribe a [hello@tackbar.eu](mailto:hello@tackbar.eu) en lugar de abrir un Issue público.
 
 ### Preguntas
 

@@ -103,7 +103,9 @@ flowchart TB
   optional default-Boat updates and the Sailor's own optional name edit.
 - **The Viewer uses one ephemeral shared GPS/UTC Analysis Window,**
   analytically compares at most two selected Activities, and supports replay.
-  It does not persist the selected analysis window as a domain entity.
+  The selected Start's Fleet table is the bounded exception for Cross, Dist
+  and Line readings across visible Activities. The Viewer does not persist
+  the selected analysis window as a domain entity.
 - **Maneuver analytics are evidence-based.** Candidate events are not
   automatic tack/gybe classifications.
 - **Session context is optional.** Historical/modelled weather and marine

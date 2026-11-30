@@ -2,6 +2,112 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.32 Californian — Tutti Frutti
+
+### English
+
+*A little bit of this, a little bit of that.* This release adds a bounded fleet view of Start Analysis, makes race and replay controls more reliable, reduces shared Session data, and tightens contribution and deployment procedures.
+
+### Added
+
+* The selected Start can show a collapsed **Fleet** table with Cross, Dist and Line readings for currently visible Activities that have start evidence. Primary and Comparison stay present; other analysis remains limited to the selected pair. When only one Start is visible in the Analysis Window, its details and Fleet table appear by default without moving replay.
+* A plain tap on the SOG timeline seeks replay and focuses the Primary boat when no Start guide or maneuver marker takes precedence. Selecting a race shortcut sets its Analysis Window, then seeks to that race's Start and focuses the Primary boat.
+* The repository has a bilingual private vulnerability reporting policy and bilingual guidance for working with AI coding agents.
+
+### Changed
+
+* The Points of Sail Sector breakdown remains visible after its metric table. The Start Analysis detailed table names its zero-offset column **Gun**.
+* Original and temporary shared Session Activity responses omit unused Activity source and filename fields and the Boat ID. Admin and Personal responses are unchanged.
+* The documented and implemented Admin Session-renewal default is 90 days. Renewal still replaces the expiry from the current UTC time and does not change capabilities.
+* Release and manual production deployment runs now require successful push-to-main SonarQube CI for the exact tagged commit before server access. The deployment checkout action is pinned; the runbook describes the gate and recovery path.
+
+### Fixed
+
+* Race selection is revalidated against the current race identity and clamped Analysis Window. If either changes, the control clears to **All** and does not silently restore a stale choice. Reconciliation that preserves both keeps the race selected.
+* Viewer robustness and accessibility corrections keep Weather detail open through replay focus, preserve the map and a matching race selection through Primary track loading, give specific temporary-access error states, and trap and restore focus in the Share dialog. Python signed angular differences remain within the documented circular range. The unused Recharts dependency was removed.
+
+### Repository and operations
+
+* The agent workflow now requires a visible implementation handoff, explicit branch and model choices, independent implementation and review, and a complete report. Release role and preparation procedure are consolidated; CONTRIBUTING explains the flow.
+
+### Limitations
+
+Fleet readings are limited to Cross, Dist and Line for one selected Start; they are not fleet ranking or general multi-boat analytics. Maneuver Loss and Recovery retain the pre-#262 behavior: the proposed gap-aware change was reverted before this release, and its optimization was not merged. The release does not claim that the withdrawn change or a production performance target was delivered.
+
+### Issues
+
+- [#217](https://github.com/maxsail-project/tackbar/issues/217) — [#217] Let the coordinator choose model and effort at increment start and consolidate agent role files
+- [#238](https://github.com/maxsail-project/tackbar/issues/238) — [#238] Race control may keep a race selected after Activity reconciliation
+- [#239](https://github.com/maxsail-project/tackbar/issues/239) — [#239] Position the replay at the race Start when a race is selected
+- [#243](https://github.com/maxsail-project/tackbar/issues/243) — [#243] Keep the Sector breakdown always visible after the Points of Sail metric table
+- [#247](https://github.com/maxsail-project/tackbar/issues/247) — [#247] Tap the Analysis Window timeline to move the replay there and focus P on the map
+- [#248](https://github.com/maxsail-project/tackbar/issues/248) — [#248] Fix Viewer robustness findings from the #229 audit
+- [#249](https://github.com/maxsail-project/tackbar/issues/249) — [#249] Remove unused Activity fields from shared Session responses
+- [#250](https://github.com/maxsail-project/tackbar/issues/250) — [#250] Add a collapsed Fleet table to Start Analysis
+- [#251](https://github.com/maxsail-project/tackbar/issues/251) — [#251] Select the single visible Start by default in Start Analysis
+- [#253](https://github.com/maxsail-project/tackbar/issues/253) — [#253] Label the gun column "Gun" in the Start Analysis detailed table
+- [#254](https://github.com/maxsail-project/tackbar/issues/254) — [#254] Add a "Working with AI coding agents" section to CONTRIBUTING.md
+- [#264](https://github.com/maxsail-project/tackbar/issues/264) — [#264] Reconcile the 90-day renewal default and the solution overview diagram
+- [#265](https://github.com/maxsail-project/tackbar/issues/265) — [#265] Gate production deploys on successful CI for the tagged commit and pin deploy actions
+
+### Validation
+
+The completed Issues record focused checks, independent reviews where required and product-owner acceptance. The #262 rollback restored the earlier algorithm, tests and specification; the product owner manually checked that baseline. [SonarQube CI on the final candidate](https://github.com/maxsail-project/tackbar/actions/runs/46337837534) passed on the exact rollback SHA, including backend and frontend tests, typecheck, Quality Gate and production build. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not repeat product tests.
+
+---
+
+### Español
+
+*Un poco de esto, un poco de aquello.* Esta versión añade una vista acotada de flota en Start Analysis, mejora los controles de carreras y replay, reduce los datos de Sessions compartidas y refuerza los procedimientos de contribución y despliegue.
+
+### Añadido
+
+* La Start seleccionada puede mostrar una tabla **Fleet** plegada por defecto con lecturas Cross, Dist y Line de las Activities visibles que tienen evidencia de salida. Primary y Comparison permanecen presentes; el resto del análisis sigue limitado a la pareja seleccionada. Cuando solo hay una Start visible en la Analysis Window, sus detalles y la tabla Fleet se muestran por defecto sin mover el replay.
+* Un toque en la línea temporal SOG mueve el replay y centra el barco Primary cuando no tiene prioridad una guía de Start ni un marcador de maniobra. Seleccionar una carrera establece su Analysis Window, después mueve el replay a la Start y centra el barco Primary.
+* El repositorio incorpora una política bilingüe de reporte privado de vulnerabilidades y una guía bilingüe para trabajar con agentes de programación con IA.
+
+### Cambiado
+
+* El desglose por sectores de Points of Sail permanece visible después de su tabla de métricas. La columna de desplazamiento cero de la tabla detallada de Start Analysis se llama **Gun**.
+* Las respuestas de Activities de Sessions compartidas, originales y temporales, omiten los campos no usados de origen y nombre de archivo de la Activity y el ID del Boat. Las respuestas de Admin y Personal no cambian.
+* El valor por defecto documentado e implementado para renovar una Session desde Admin es de 90 días. La renovación sigue sustituyendo la caducidad desde la hora UTC actual y no modifica las capabilities.
+* Los despliegues de producción iniciados por una Release o manualmente exigen ahora CI de SonarQube correcto del push a main para el commit exacto del tag antes de acceder al servidor. La acción de checkout queda fijada a un commit; el runbook describe el control y la recuperación.
+
+### Corregido
+
+* La selección de carrera se revalida con la identidad actual de la carrera y la Analysis Window ajustada. Si cualquiera cambia, el control vuelve a **All** y no restaura silenciosamente una selección obsoleta. La reconciliación que conserva ambas mantiene la carrera seleccionada.
+* Las correcciones de robustez y accesibilidad del Viewer mantienen abierto el detalle Weather durante el enfoque por replay, conservan el mapa y una selección de carrera válida durante la carga del track Primary, muestran estados específicos para errores de acceso temporal y contienen y restauran el foco en el diálogo Share. Las diferencias angulares con signo en Python siguen dentro del intervalo circular documentado. Se eliminó la dependencia Recharts no utilizada.
+
+### Repositorio y operaciones
+
+* El flujo para agentes exige ahora un handoff de implementación visible, elecciones explícitas de rama y modelo, implementación y revisión independientes y un informe completo. Se consolidaron el rol y el procedimiento de preparación de releases; CONTRIBUTING explica el flujo.
+
+### Limitaciones
+
+Las lecturas Fleet se limitan a Cross, Dist y Line de una Start seleccionada; no constituyen una clasificación de flota ni análisis general de varios barcos. Maneuver Loss y Recovery conservan el comportamiento anterior a #262: el cambio propuesto para gaps se revirtió antes de esta versión y su optimización no se integró. La versión no afirma que el cambio retirado ni un objetivo de rendimiento en producción se hayan entregado.
+
+### Issues
+
+- [#217](https://github.com/maxsail-project/tackbar/issues/217) — [#217] Let the coordinator choose model and effort at increment start and consolidate agent role files
+- [#238](https://github.com/maxsail-project/tackbar/issues/238) — [#238] Race control may keep a race selected after Activity reconciliation
+- [#239](https://github.com/maxsail-project/tackbar/issues/239) — [#239] Position the replay at the race Start when a race is selected
+- [#243](https://github.com/maxsail-project/tackbar/issues/243) — [#243] Keep the Sector breakdown always visible after the Points of Sail metric table
+- [#247](https://github.com/maxsail-project/tackbar/issues/247) — [#247] Tap the Analysis Window timeline to move the replay there and focus P on the map
+- [#248](https://github.com/maxsail-project/tackbar/issues/248) — [#248] Fix Viewer robustness findings from the #229 audit
+- [#249](https://github.com/maxsail-project/tackbar/issues/249) — [#249] Remove unused Activity fields from shared Session responses
+- [#250](https://github.com/maxsail-project/tackbar/issues/250) — [#250] Add a collapsed Fleet table to Start Analysis
+- [#251](https://github.com/maxsail-project/tackbar/issues/251) — [#251] Select the single visible Start by default in Start Analysis
+- [#253](https://github.com/maxsail-project/tackbar/issues/253) — [#253] Label the gun column "Gun" in the Start Analysis detailed table
+- [#254](https://github.com/maxsail-project/tackbar/issues/254) — [#254] Add a "Working with AI coding agents" section to CONTRIBUTING.md
+- [#264](https://github.com/maxsail-project/tackbar/issues/264) — [#264] Reconcile the 90-day renewal default and the solution overview diagram
+- [#265](https://github.com/maxsail-project/tackbar/issues/265) — [#265] Gate production deploys on successful CI for the tagged commit and pin deploy actions
+
+### Validación
+
+Los Issues completados registran comprobaciones focalizadas, revisiones independientes cuando correspondían y aceptación del responsable de producto. La reversión de #262 restauró el algoritmo, las pruebas y la especificación anteriores; el responsable de producto comprobó manualmente esa base. El [CI de SonarQube sobre el candidato final](https://github.com/maxsail-project/tackbar/actions/runs/46337837534) pasó sobre el SHA exacto de la reversión, con pruebas de backend y frontend, typecheck, Quality Gate y build de producción. Durante la preparación se comprobaron la inclusión de los Issues completados, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.31 Californian — Garota de Ipanema
 
 ### English

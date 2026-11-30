@@ -169,8 +169,8 @@ The Viewer offers:
   historical conditions;
 * wind-relative segments and window analysis, including tack context and
   progress along the effective wind axis when evidence supports it;
-* other visible Activities as passive fleet context on the map, while analysis
-  stays limited to two;
+* other visible Activities as passive fleet context on the map and in a
+  bounded Start Fleet table; other analysis stays limited to two;
 * optional Admin-reviewed course marks and start/finish lines shown at replay
   time.
 
@@ -474,8 +474,8 @@ El Viewer ofrece:
   existan, condiciones históricas;
 * segmentos y análisis de la ventana relativos al viento, incluidos el contexto
   de bordos y el avance sobre el eje de viento efectivo cuando hay evidencia;
-* otras Activities visibles como contexto pasivo de flota en el mapa, mientras
-  el análisis sigue limitado a dos;
+* otras Activities visibles como contexto pasivo de flota en el mapa y en una
+  tabla Fleet limitada a Start Analysis; el resto del análisis sigue limitado a dos;
 * balizas y líneas de salida y llegada de un recorrido revisado en Admin,
   cuando existen, mostradas según la hora del replay.
 
