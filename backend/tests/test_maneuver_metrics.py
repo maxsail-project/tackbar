@@ -129,12 +129,28 @@ def test_missing_exit_regime_suppresses_recovery_and_loss() -> None:
     assert metrics.speed_loss_time_s is None
 
 
+def test_gap_during_unsuccessful_recovery_search_preserves_sog_metrics() -> None:
+    metrics = calculate_maneuver_metrics(_track([
+        (10, 5.0), (20, 5.0), (30, 4.0), (40, 3.0),
+        (50, 3.0), (65, 7.0), (75, 7.0),
+    ]), _maneuver())
+
+    # The 50–65 s gap lies within the search ending at 100 s. The exit
+    # regime is non-comparable, so no recovery sample is found.
+    assert (metrics.sog_entry_kn, metrics.sog_min_kn, metrics.sog_exit_kn) == (5.0, 3.0, 7.0)
+    assert metrics.recovery_time_s is None
+    assert metrics.speed_loss_distance_m is None
+    assert metrics.speed_loss_time_s is None
+
+
 def test_comparable_exit_window_itself_supplies_recovery_within_sixty_seconds(
 ) -> None:
     metrics = calculate_maneuver_metrics(_track([
         (10, 5.0),
         (30, 5.0),
         (40, 3.0),
+        (48, None),
+        (56, None),
         (65, 5.0),
     ]), _maneuver())
 
@@ -174,3 +190,25 @@ def test_loss_is_unavailable_when_valid_samples_cannot_form_an_interval() -> Non
     assert metrics.recovery_time_s == 10.0
     assert metrics.speed_loss_distance_m is None
     assert metrics.speed_loss_time_s is None
+
+
+@pytest.mark.parametrize(
+    ("middle", "recovery", "loss"),
+    [
+        ([(31, None), (42, None), (50, 5.0)], None, None),
+        ([(30, 4.0), (40, 4.0), (50, 5.0)], 10.0, True),
+        ([(29, 4.0), (40, 4.0), (50, 5.0)], None, None),
+        ([(30, 4.0), (40, 5.0), (51, None)], 0.0, True),
+    ],
+)
+def test_gap_intersection_uses_canonical_utc_and_each_metric_span(
+    middle: list[tuple[float, object]], recovery: float | None, loss: bool | None
+) -> None:
+    metrics = calculate_maneuver_metrics(
+        _track([(10, 5.0), (20, 5.0), *middle, (60, None), (65, 5.0), (75, 5.0)]),
+        _maneuver(),
+    )
+    assert metrics.sog_entry_kn == metrics.sog_exit_kn == 5.0
+    assert metrics.recovery_time_s == recovery
+    assert (metrics.speed_loss_distance_m is not None) == bool(loss)
+    assert (metrics.speed_loss_time_s is not None) == bool(loss)

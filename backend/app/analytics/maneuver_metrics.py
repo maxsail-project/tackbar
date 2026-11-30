@@ -8,6 +8,7 @@ import pandas as pd
 
 from app.analytics.maneuver_detector import Maneuver
 from app.analytics.low_maneuver_detector import LowManeuverCandidate
+from app.normalization.track_gaps import GAP_THRESHOLD_SECONDS
 
 
 KNOTS_TO_METRES_PER_SECOND = 0.514444
@@ -76,15 +77,17 @@ def calculate_maneuver_metrics(
             None,
         )
 
-    recovery_time = (
-        recovery_sample[0] - end if recovery_sample is not None else None
-    )
+    gaps = _canonical_gaps(track)
+    recovery_time = None
+    if recovery_sample is not None and not _intersects_gap(gaps, start, recovery_sample[0]):
+        recovery_time = recovery_sample[0] - end
     loss_distance = None
     loss_time = None
     if (
         recovery_sample is not None
         and sog_entry is not None
         and sog_exit is not None
+        and not _intersects_gap(gaps, start, recovery_sample[0])
     ):
         loss_distance = _speed_loss_distance(
             samples, start, recovery_sample[0], sog_entry
@@ -105,6 +108,22 @@ def calculate_maneuver_metrics(
         speed_loss_distance_m=loss_distance,
         speed_loss_time_s=loss_time,
     )
+
+
+def _canonical_gaps(track: pd.DataFrame) -> list[tuple[float, float]]:
+    if "utc" not in track:
+        return []
+    timestamps = pd.to_datetime(track["utc"], utc=True, errors="coerce", format="mixed")
+    return [
+        (first.timestamp(), second.timestamp())
+        for first, second in zip(timestamps, timestamps[1:])
+        if not pd.isna(first) and not pd.isna(second)
+        and (second - first).total_seconds() > GAP_THRESHOLD_SECONDS
+    ]
+
+
+def _intersects_gap(gaps: list[tuple[float, float]], start: float, end: float) -> bool:
+    return any(gap_start < end and gap_end > start for gap_start, gap_end in gaps)
 
 
 def _valid_sog_samples(track: pd.DataFrame) -> list[SogSample]:
