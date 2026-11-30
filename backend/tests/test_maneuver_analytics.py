@@ -147,7 +147,7 @@ def test_generates_available_artifact_without_mutating_canonical_track(
         temporary_directory / "analytics" / f"{ACTIVITY_ID}.maneuvers.json"
     )
     assert artifact["activity_id"] == ACTIVITY_ID
-    assert artifact["algorithm_version"] == MANEUVER_ALGORITHM_VERSION == 7
+    assert artifact["algorithm_version"] == MANEUVER_ALGORITHM_VERSION == 8
     assert artifact["track_sha256"] == hashlib.sha256(canonical_before).hexdigest()
     assert artifact["status"] == "available"
     assert len(artifact["maneuvers"]) == 1
@@ -251,7 +251,7 @@ def test_read_only_inspection_exposes_only_valid_persisted_v7_mode(
     analytics = ManeuverAnalyticsStorage(temporary_directory)
     tracks.write_normalized_track(ACTIVITY_ID, _canonical_track(ACTIVITY_ID))
     artifact = {
-        "activity_id": ACTIVITY_ID, "algorithm_version": 7,
+        "activity_id": ACTIVITY_ID, "algorithm_version": 8,
         "track_sha256": hashlib.sha256(tracks.track_path(ACTIVITY_ID).read_bytes()).hexdigest(),
         "status": "available", "detector_mode": case if expected_mode else "HIGH",
         "signal_basis": ["cog", "sog"] if case == "LOW" else ["hdg"],
@@ -308,7 +308,7 @@ def test_inspection_reuses_validation_for_current_stale_and_unavailable_states(
     assert stale.artifact_algorithm_version == MANEUVER_ALGORITHM_VERSION - 1
 
 
-def test_version_five_artifact_is_regenerated_for_current_generation(
+def test_version_seven_artifact_is_regenerated_for_current_generation(
     temporary_directory: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -317,7 +317,7 @@ def test_version_five_artifact_is_regenerated_for_current_generation(
     tracks.write_normalized_track(ACTIVITY_ID, _canonical_track(ACTIVITY_ID))
     stale = generate_maneuver_analytics(ACTIVITY_ID, tracks, analytics)
     expected_track_sha = stale["track_sha256"]
-    stale["algorithm_version"] = 5
+    stale["algorithm_version"] = 7
     stale["maneuvers"][0]["speed_loss_distance_m"] = 123.0
     stale["maneuvers"][0]["speed_loss_time_s"] = 45.0
     analytics.write(ACTIVITY_ID, stale)
@@ -341,7 +341,7 @@ def test_version_five_artifact_is_regenerated_for_current_generation(
         analytics,
     )
 
-    assert artifact["algorithm_version"] == MANEUVER_ALGORITHM_VERSION == 7
+    assert artifact["algorithm_version"] == MANEUVER_ALGORITHM_VERSION == 8
     assert artifact["track_sha256"] == expected_track_sha
     assert artifact["maneuvers"][0]["speed_loss_distance_m"] is None
     assert artifact["maneuvers"][0]["speed_loss_time_s"] is None
