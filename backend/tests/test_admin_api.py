@@ -2374,8 +2374,8 @@ def test_admin_activity_read_does_not_generate_and_recalculation_uses_canonical_
         "detector_mode": None,
         "unavailable_reason": "missing_cog",
         "detected_count": 0,
-        "artifact_algorithm_version": 8,
-        "current_algorithm_version": 8,
+        "artifact_algorithm_version": 7,
+        "current_algorithm_version": 7,
     }
     assert artifact_path.is_file()
     assert tracks.track_path(ACTIVITY_ACTIVE).read_bytes() == canonical_before
@@ -2397,7 +2397,7 @@ def test_admin_activity_inspection_returns_persisted_mode_without_writing(
         {"utc": "2026-08-10T09:00:01Z", "lat": .1, "lon": -30.1},
     ]))
     artifact = {
-        "activity_id": ACTIVITY_ACTIVE, "algorithm_version": 8,
+        "activity_id": ACTIVITY_ACTIVE, "algorithm_version": 7,
         "track_sha256": sha256(tracks.track_path(ACTIVITY_ACTIVE).read_bytes()).hexdigest(),
         "status": "available", "detector_mode": mode or "HIGH",
         "signal_basis": ["cog", "sog"] if mode == "LOW" else ["hdg"], "maneuvers": [],

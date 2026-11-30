@@ -15,7 +15,7 @@ from app.storage.maneuver_analytics_storage import ManeuverAnalyticsStorage
 from app.storage.track_storage import TrackStorage
 
 
-MANEUVER_ALGORITHM_VERSION = 8
+MANEUVER_ALGORITHM_VERSION = 7
 
 _MANEUVER_FIELDS = {
     "start_time",

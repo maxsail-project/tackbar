@@ -99,7 +99,7 @@ def test_v6_is_regenerated_lazily_instead_of_relabelled(temporary_directory, mod
     assert inspect_maneuver_analytics(ACTIVITY, tracks, artifacts).artifact_currency == "stale"
     assert artifacts.artifact_path(ACTIVITY).read_bytes() == legacy_bytes
     result = get_or_generate_maneuver_analytics(ACTIVITY, tracks, artifacts)
-    assert result["algorithm_version"] == 8
+    assert result["algorithm_version"] == 7
     assert result["detector_mode"] == mode
     assert result["status"] == ("available" if mode else "unavailable")
     assert bool(result["maneuvers"]) == bool(mode)
@@ -155,7 +155,7 @@ def test_three_second_low_center_at_end_is_current_and_reused(temporary_director
     canonical_before = tracks.track_path(ACTIVITY).read_bytes()
     result = generate_maneuver_analytics(ACTIVITY, tracks, artifacts)
     event, = result["maneuvers"]
-    assert result["algorithm_version"] == 8 and result["detector_mode"] == "LOW"
+    assert result["algorithm_version"] == 7 and result["detector_mode"] == "LOW"
     assert event["start_time"] < event["center_time"] == event["end_time"]
     assert _is_valid_artifact(result, ACTIVITY)
     assert inspect_maneuver_analytics(ACTIVITY, tracks, artifacts).artifact_currency == "current"
