@@ -9,7 +9,7 @@ import pandas as pd
 
 from app.analytics.maneuver_detector import detect_maneuvers
 from app.analytics.low_maneuver_detector import detect_low_maneuvers, low_unavailable_reason
-from app.analytics.maneuver_metrics import calculate_maneuver_metrics
+from app.analytics.maneuver_metrics import calculate_maneuver_metrics, prepare_canonical_gaps
 from app.storage.activity_ids import canonical_activity_id
 from app.storage.maneuver_analytics_storage import ManeuverAnalyticsStorage
 from app.storage.track_storage import TrackStorage
@@ -196,6 +196,7 @@ def _generate_maneuver_analytics(
     if reason is not None:
         artifact["reason"] = reason
     artifact["maneuvers"] = []
+    canonical_gaps = prepare_canonical_gaps(track) if maneuvers else ()
     for maneuver in maneuvers:
         if mode == "HIGH":
             serialized = {**maneuver.to_dict(), "course_change_deg": None}
@@ -209,7 +210,9 @@ def _generate_maneuver_analytics(
                 "peak_turn_rate_deg_s": None,
                 "peak_turn_rate_time": None,
             }
-        serialized.update(calculate_maneuver_metrics(track, maneuver).to_dict())
+        serialized.update(calculate_maneuver_metrics(
+            track, maneuver, canonical_gaps=canonical_gaps,
+        ).to_dict())
         artifact["maneuvers"].append(serialized)
     analytics_storage.write(activity_id, artifact)
     return artifact

@@ -40,11 +40,14 @@ class ManeuverDebriefMetrics:
 
 
 SogSample = tuple[float, float]
+CanonicalGaps = tuple[tuple[float, float], ...]
 
 
 def calculate_maneuver_metrics(
     track: pd.DataFrame,
     maneuver: Maneuver | LowManeuverCandidate,
+    *,
+    canonical_gaps: CanonicalGaps | None = None,
 ) -> ManeuverDebriefMetrics:
     start = pd.Timestamp(maneuver.start_time).timestamp()
     end = pd.Timestamp(maneuver.end_time).timestamp()
@@ -77,7 +80,7 @@ def calculate_maneuver_metrics(
             None,
         )
 
-    gaps = _canonical_gaps(track)
+    gaps = prepare_canonical_gaps(track) if canonical_gaps is None else canonical_gaps
     recovery_time = None
     if recovery_sample is not None and not _intersects_gap(gaps, start, recovery_sample[0]):
         recovery_time = recovery_sample[0] - end
@@ -110,19 +113,20 @@ def calculate_maneuver_metrics(
     )
 
 
-def _canonical_gaps(track: pd.DataFrame) -> list[tuple[float, float]]:
+def prepare_canonical_gaps(track: pd.DataFrame) -> CanonicalGaps:
+    """Prepare canonical UTC gap evidence for reuse across one track's events."""
     if "utc" not in track:
-        return []
+        return ()
     timestamps = pd.to_datetime(track["utc"], utc=True, errors="coerce", format="mixed")
-    return [
+    return tuple(
         (first.timestamp(), second.timestamp())
         for first, second in zip(timestamps, timestamps[1:])
         if not pd.isna(first) and not pd.isna(second)
         and (second - first).total_seconds() > GAP_THRESHOLD_SECONDS
-    ]
+    )
 
 
-def _intersects_gap(gaps: list[tuple[float, float]], start: float, end: float) -> bool:
+def _intersects_gap(gaps: CanonicalGaps, start: float, end: float) -> bool:
     return any(gap_start < end and gap_end > start for gap_start, gap_end in gaps)
 
 

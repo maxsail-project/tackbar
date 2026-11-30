@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from app.analytics.maneuver_detector import Maneuver
-from app.analytics.maneuver_metrics import calculate_maneuver_metrics
+from app.analytics.maneuver_metrics import calculate_maneuver_metrics, prepare_canonical_gaps
 
 
 START = datetime(2031, 1, 1, 10, 0, tzinfo=timezone.utc)
@@ -199,14 +199,20 @@ def test_loss_is_unavailable_when_valid_samples_cannot_form_an_interval() -> Non
         ([(30, 4.0), (40, 4.0), (50, 5.0)], 10.0, True),
         ([(29, 4.0), (40, 4.0), (50, 5.0)], None, None),
         ([(30, 4.0), (40, 5.0), (51, None)], 0.0, True),
+        ([(19, None), (30, 4.0), (40, 5.0)], 0.0, True),
+        ([(20, None), (30, 4.0), (40, 5.0)], 0.0, True),
     ],
 )
+@pytest.mark.parametrize("prepared", [False, True])
 def test_gap_intersection_uses_canonical_utc_and_each_metric_span(
-    middle: list[tuple[float, object]], recovery: float | None, loss: bool | None
+    middle: list[tuple[float, object]], recovery: float | None, loss: bool | None,
+    prepared: bool,
 ) -> None:
+    track = _track([(10, 5.0), (20, 5.0), *middle, (60, None), (65, 5.0), (75, 5.0)])
     metrics = calculate_maneuver_metrics(
-        _track([(10, 5.0), (20, 5.0), *middle, (60, None), (65, 5.0), (75, 5.0)]),
+        track,
         _maneuver(),
+        **({"canonical_gaps": prepare_canonical_gaps(track)} if prepared else {}),
     )
     assert metrics.sog_entry_kn == metrics.sog_exit_kn == 5.0
     assert metrics.recovery_time_s == recovery

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import hashlib
+from unittest.mock import Mock
 from pathlib import Path
 
 import pandas as pd
@@ -11,7 +12,7 @@ from app.analytics.low_maneuver_detector import (
     _context_courses, detect_low_maneuvers, low_unavailable_reason,
 )
 from app.analytics.maneuver_detector import detect_maneuvers
-from app.analytics.maneuver_metrics import calculate_maneuver_metrics
+from app.analytics.maneuver_metrics import calculate_maneuver_metrics, prepare_canonical_gaps
 from app.normalization.track_normalizer import normalize_track
 from app.parsers.vakaros_csv import parse_vakaros_csv
 from app.services.maneuver_analytics import (
@@ -32,6 +33,77 @@ def low_track(*, straight=False, step=1):
          "cog": (330 + (0 if straight else 9 * min(10, max(0, t - 20)) )) % 360}
         for t in [i * step for i in range(int(90 / step) + 1)]
     ])
+
+
+@pytest.mark.parametrize("mode", ["HIGH", "LOW"])
+@pytest.mark.parametrize("case", ["continuous", "gap", "invalid_sog", "missing_sog", "short"])
+def test_multiple_events_reuse_gap_evidence_and_preserve_complete_v8_artifact(
+    temporary_directory, monkeypatch, mode, case,
+):
+    tracks = TrackStorage(temporary_directory)
+    artifacts = ManeuverAnalyticsStorage(temporary_directory)
+    track = pd.concat([
+        low_track().assign(utc=lambda frame: pd.to_datetime(frame.utc) + pd.Timedelta(seconds=offset))
+        for offset in (0, 100)
+    ], ignore_index=True)
+    if mode == "HIGH":
+        track.hdg = track.cog
+    # Keep both directional cores, and vary the canonical recovery evidence.
+    if case == "gap":
+        track = track.drop(index=range(42, 55)).reset_index(drop=True)
+    elif case == "invalid_sog":
+        track.loc[42:54, "sog"] = float("nan")
+    elif case == "missing_sog":
+        track.sog = None
+        # HIGH still detects with HDG alone; LOW must remain unavailable.
+    elif case == "short":
+        track = track.iloc[:135]
+    tracks.write_normalized_track(ACTIVITY, track)
+    canonical_before = tracks.track_path(ACTIVITY).read_bytes()
+    track = tracks.read_normalized_track(ACTIVITY)
+    high = detect_maneuvers(track)
+    reason = None if high.status == "available" else low_unavailable_reason(track)
+    selected_mode = "HIGH" if high.status == "available" else "LOW" if reason is None else None
+    candidates = high.maneuvers if selected_mode == "HIGH" else detect_low_maneuvers(track) if selected_mode else ()
+    expected = {
+        "activity_id": ACTIVITY, "algorithm_version": 8,
+        "track_sha256": hashlib.sha256(canonical_before).hexdigest(),
+        "status": "available" if selected_mode else "unavailable",
+        "detector_mode": selected_mode,
+        "signal_basis": list(high.signal_basis) if selected_mode == "HIGH" else ["cog", "sog"] if selected_mode else [],
+        "maneuvers": [],
+    }
+    if reason is not None:
+        expected["reason"] = reason
+    for candidate in candidates:
+        event = ({**candidate.to_dict(), "course_change_deg": None} if selected_mode == "HIGH" else {
+            "start_time": candidate.start_time, "center_time": candidate.center_time,
+            "end_time": candidate.end_time, "heading_change_deg": None,
+            "course_change_deg": candidate.cog_change_deg,
+            "peak_turn_rate_deg_s": None, "peak_turn_rate_time": None,
+        })
+        # Standalone calculation prepares each event's evidence as before #274.
+        event.update(calculate_maneuver_metrics(track, candidate).to_dict())
+        expected["maneuvers"].append(event)
+    if selected_mode:
+        assert len(candidates) >= 2
+    prepare = Mock(wraps=prepare_canonical_gaps)
+    monkeypatch.setattr("app.services.maneuver_analytics.prepare_canonical_gaps", prepare)
+    monkeypatch.setattr("app.analytics.maneuver_metrics.prepare_canonical_gaps", prepare)
+    actual = get_or_generate_maneuver_analytics(ACTIVITY, tracks, artifacts)
+    assert actual == expected == artifacts.read(ACTIVITY)
+    assert prepare.call_count == (1 if candidates else 0)
+    before, modified = artifacts.artifact_path(ACTIVITY).read_bytes(), artifacts.artifact_path(ACTIVITY).stat().st_mtime_ns
+    assert get_or_generate_maneuver_analytics(ACTIVITY, tracks, artifacts) == expected
+    assert prepare.call_count == (1 if candidates else 0)
+    assert artifacts.artifact_path(ACTIVITY).read_bytes() == before
+    assert artifacts.artifact_path(ACTIVITY).stat().st_mtime_ns == modified
+    # Lazy v7 regeneration performs one fresh preparation and writes the same v8 result.
+    artifacts.write(ACTIVITY, {**deepcopy(expected), "algorithm_version": 7})
+    assert get_or_generate_maneuver_analytics(ACTIVITY, tracks, artifacts) == expected
+    assert prepare.call_count == (2 if candidates else 0)
+    assert artifacts.artifact_path(ACTIVITY).read_bytes() == before
+    assert tracks.track_path(ACTIVITY).read_bytes() == canonical_before
 
 
 def test_corrected_phases_context_boundaries():
