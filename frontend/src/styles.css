@@ -3487,8 +3487,62 @@ input:focus-visible {
     padding-left: 16px;
   }
 
-  /* The map fills its column, beyond its single-column width cap. */
-  .viewer-column > .map-panel { width: 100%; }
+  /* The map fills its column, beyond its single-column width cap, and is short enough
+     to be fully visible when scrolled to on a low viewport. */
+  .viewer-column > .map-panel {
+    width: 100%;
+    height: clamp(360px, calc(100svh - 48px), 600px);
+  }
+
+  /* One distribution per row, so charts and axis labels use the right column width. */
+  .viewer-column .vs-distribution { grid-template-columns: minmax(0, 1fr); }
+
+  /* Compact Session summary and selectors, so the map starts higher. Items share
+     lines where they fit and wrap where they do not. */
+  .viewer-column > .session-summary {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 14px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  .viewer-column .session-summary__heading {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-bottom: 2px;
+  }
+
+  .viewer-column .session-summary__title {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
+
+  .viewer-column .session-summary__kind { margin: 0; }
+
+  .viewer-column .session-summary h1 {
+    min-width: 0;
+    font-size: 1.2rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .viewer-column .session-summary p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.35;
+  }
+
+  .viewer-column > .selector-panel {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  .viewer-column .activity-selector { gap: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
