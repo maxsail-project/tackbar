@@ -1285,295 +1285,300 @@ export function SessionViewer({
         />
       )}
 
-      <section className="session-summary" aria-labelledby="session-summary-heading">
-        <SessionSummaryHeading
-          access={access}
-          identity={formatSessionIdentity(
-            session.location_label,
-            session.location_country,
-            session.start_time,
-          )}
-          expiresAt={access.kind === 'temporary'
-            ? access.expiresAt
-            : (session as SharedSessionDetail).session_access_expires_at}
-          onShare={openSharePanel}
-        />
-        <p>{formatSessionRange(session.start_time, session.end_time)}</p>
-        <p>{formatSessionDuration(session.start_time, session.end_time)} · {uniqueSailorCount} {uniqueSailorCount === 1 ? 'sailor' : 'sailors'}</p>
-      </section>
-
-      <section className="selector-panel" aria-label="Activity selection">
-        <ActivitySelector
-          label="My track"
-          activities={session.activities}
-          labels={selectorLabels}
-          selectedId={primaryActivityId}
-          onChange={changePrimary}
-        />
-        <ActivitySelector
-          label="Compare"
-          activities={comparisonOptions}
-          labels={selectorLabels}
-          selectedId={comparisonActivityId}
-          onChange={changeComparison}
-          optional
-        />
-      </section>
-
-      {comparisonTrackLoading && (
-        <p className="track-load-message" aria-live="polite">
-          Loading comparison track…
-        </p>
-      )}
-      {comparisonTrackUnavailable && (
-        <p className="track-load-message" role="alert">
-          Comparison track unavailable.
-        </p>
-      )}
-
-      {primaryTrackLoading && lastMap.current ? lastMap.current : primaryTrackLoading ? (
-        <section className="track-unavailable" aria-live="polite">
-          <strong>Loading track…</strong>
+      <div className="viewer-column">
+        <section className="session-summary" aria-labelledby="session-summary-heading">
+          <SessionSummaryHeading
+            access={access}
+            identity={formatSessionIdentity(
+              session.location_label,
+              session.location_country,
+              session.start_time,
+            )}
+            expiresAt={access.kind === 'temporary'
+              ? access.expiresAt
+              : (session as SharedSessionDetail).session_access_expires_at}
+            onShare={openSharePanel}
+          />
+          <p>{formatSessionRange(session.start_time, session.end_time)}</p>
+          <p>{formatSessionDuration(session.start_time, session.end_time)} · {uniqueSailorCount} {uniqueSailorCount === 1 ? 'sailor' : 'sailors'}</p>
         </section>
-      ) : canReplay && primaryTrack ? (
-        (lastMap.current = <TrackMap
-          panelRef={mapPanelRef}
-          primaryVisibleSamples={primaryWindowSamples}
-          comparisonVisibleSamples={comparisonWindowSamples}
-          contextualActivities={contextualMapActivities}
-          // A course start line is drawn by the course layer, never again as a Session start line.
-          sessionStartLines={analysisWindow ? visibleDeduplicatedSessionStartLines(
-            sessionStartLines.filter((line) => line.source === 'vkx'), analysisWindow,
-          ) : []}
-          courses={sessionCourses}
-          fitContextKey={createMapFitContextKey(
-            primaryTrack.activity_id,
-            comparisonTrack?.activity_id ?? null,
-            windowStart,
-            windowEnd,
-          )}
-          focusRequest={mapFocusRequest}
-          selectedManeuverHighlights={selectedManeuverHighlights}
-          primaryActivityIdentity={formatActivityIdentity(primaryActivity)}
-          comparisonActivityIdentity={comparisonActivity
-            ? formatActivityIdentity(comparisonActivity)
-            : null}
-          primaryBoatPosition={primaryReplayPresentation.position}
-          comparisonBoatPosition={comparisonReplayPresentation.position}
-          primaryNoGpsData={primaryReplayPresentation.noGpsData}
-          comparisonNoGpsData={comparisonReplayPresentation.noGpsData}
-          hasComparison={comparisonTrack !== null}
-          playbackTime={playbackTime}
-          primarySog={primaryReplayPresentation.sog}
-          primaryCog={primaryReplayPresentation.cog}
-          primaryHeel={primaryReplayPresentation.heel}
-          primaryTrim={primaryReplayPresentation.trim}
-          comparisonSog={comparisonReplayPresentation.sog}
-          comparisonCog={comparisonReplayPresentation.cog}
-          comparisonHeel={comparisonReplayPresentation.heel}
-          comparisonTrim={comparisonReplayPresentation.trim}
-          onCompareContextualActivity={compareContextualActivity}
-          historicalConditionsSample={historicalConditionsSample}
-          historicalConditionsWeatherProvider={session.historical_conditions?.weather_source?.provider ?? null}
-          historicalConditionsMarineProvider={session.historical_conditions?.marine_source?.provider ?? null}
-          twdReference={twdReference}
-          twdPresentation={twdPresentation}
-          onTwdStep={stepTwd}
-          onTwdAutomatic={resetTwd}
-          onTwdGestureCommit={setManualTwdDegrees}
-          twsReference={twsReference}
-          twsPresentation={twsPresentation}
-          onTwsStep={(step) => setManualTwsKnots((current) => stepViewerTws(
-            current ?? twsPresentation.speedKnots,
-            step,
-          ))}
-          onTwsReset={() => setManualTwsKnots(null)}
-        />)
-      ) : (
-        <section className="track-unavailable" aria-live="polite">
-          <strong>
-            {hasNoTemporalOverlap ? 'No comparable GPS/UTC interval' : 'Track unavailable'}
-          </strong>
-          <span>
-            {hasNoTemporalOverlap
-              ? 'The selected Activities do not overlap in GPS/UTC time.'
-              : 'Track unavailable.'}
-          </span>
-        </section>
-      )}
 
-      <SelectedManeuvers current={selectedManeuver} previous={previousManeuver} />
-      <AnalysisWindow
-        availableRange={primaryPending && lastReconciliation !== null
-          ? lastReconciliation.availableRange
-          : availableRange}
-        analysisWindow={analysisWindow}
-        primarySamples={primaryAvailableSamples}
-        comparisonSamples={comparisonAvailableSamples}
-        primaryGaps={primaryTrackGaps}
-        comparisonGaps={comparisonTrackGaps}
-        maneuvers={timelineManeuvers}
-        sessionStarts={canReplay && availableRange !== null ? sessionStarts : []}
-        onSessionStartSelect={selectSessionStart}
-        onRaceStartSelect={selectSessionStart}
-        sessionRaces={sessionRaces}
-        hasComparison={comparisonActivityId !== null}
-        {...createAnalysisWindowSummaryMetrics(
-          primarySummaryMetrics,
-          comparisonActivityId !== null,
-          comparisonSummaryMetrics,
+        <section className="selector-panel" aria-label="Activity selection">
+          <ActivitySelector
+            label="My track"
+            activities={session.activities}
+            labels={selectorLabels}
+            selectedId={primaryActivityId}
+            onChange={changePrimary}
+          />
+          <ActivitySelector
+            label="Compare"
+            activities={comparisonOptions}
+            labels={selectorLabels}
+            selectedId={comparisonActivityId}
+            onChange={changeComparison}
+            optional
+          />
+        </section>
+
+        {comparisonTrackLoading && (
+          <p className="track-load-message" aria-live="polite">
+            Loading comparison track…
+          </p>
         )}
-        {...createAnalysisWindowManeuverCounts(
-          primaryManeuverAnalytics,
-          comparisonManeuverAnalytics,
-          displayManeuvers,
+        {comparisonTrackUnavailable && (
+          <p className="track-load-message" role="alert">
+            Comparison track unavailable.
+          </p>
         )}
-        replay={createAnalysisWindowReplay(
-          canReplay,
-          playbackTime,
-          isPlaying,
-          speed,
-          togglePlayback,
-          setSpeed,
+
+        {primaryTrackLoading && lastMap.current ? lastMap.current : primaryTrackLoading ? (
+          <section className="track-unavailable" aria-live="polite">
+            <strong>Loading track…</strong>
+          </section>
+        ) : canReplay && primaryTrack ? (
+          (lastMap.current = <TrackMap
+            panelRef={mapPanelRef}
+            primaryVisibleSamples={primaryWindowSamples}
+            comparisonVisibleSamples={comparisonWindowSamples}
+            contextualActivities={contextualMapActivities}
+            // A course start line is drawn by the course layer, never again as a Session start line.
+            sessionStartLines={analysisWindow ? visibleDeduplicatedSessionStartLines(
+              sessionStartLines.filter((line) => line.source === 'vkx'), analysisWindow,
+            ) : []}
+            courses={sessionCourses}
+            fitContextKey={createMapFitContextKey(
+              primaryTrack.activity_id,
+              comparisonTrack?.activity_id ?? null,
+              windowStart,
+              windowEnd,
+            )}
+            focusRequest={mapFocusRequest}
+            selectedManeuverHighlights={selectedManeuverHighlights}
+            primaryActivityIdentity={formatActivityIdentity(primaryActivity)}
+            comparisonActivityIdentity={comparisonActivity
+              ? formatActivityIdentity(comparisonActivity)
+              : null}
+            primaryBoatPosition={primaryReplayPresentation.position}
+            comparisonBoatPosition={comparisonReplayPresentation.position}
+            primaryNoGpsData={primaryReplayPresentation.noGpsData}
+            comparisonNoGpsData={comparisonReplayPresentation.noGpsData}
+            hasComparison={comparisonTrack !== null}
+            playbackTime={playbackTime}
+            primarySog={primaryReplayPresentation.sog}
+            primaryCog={primaryReplayPresentation.cog}
+            primaryHeel={primaryReplayPresentation.heel}
+            primaryTrim={primaryReplayPresentation.trim}
+            comparisonSog={comparisonReplayPresentation.sog}
+            comparisonCog={comparisonReplayPresentation.cog}
+            comparisonHeel={comparisonReplayPresentation.heel}
+            comparisonTrim={comparisonReplayPresentation.trim}
+            onCompareContextualActivity={compareContextualActivity}
+            historicalConditionsSample={historicalConditionsSample}
+            historicalConditionsWeatherProvider={session.historical_conditions?.weather_source?.provider ?? null}
+            historicalConditionsMarineProvider={session.historical_conditions?.marine_source?.provider ?? null}
+            twdReference={twdReference}
+            twdPresentation={twdPresentation}
+            onTwdStep={stepTwd}
+            onTwdAutomatic={resetTwd}
+            onTwdGestureCommit={setManualTwdDegrees}
+            twsReference={twsReference}
+            twsPresentation={twsPresentation}
+            onTwsStep={(step) => setManualTwsKnots((current) => stepViewerTws(
+              current ?? twsPresentation.speedKnots,
+              step,
+            ))}
+            onTwsReset={() => setManualTwsKnots(null)}
+          />)
+        ) : (
+          <section className="track-unavailable" aria-live="polite">
+            <strong>
+              {hasNoTemporalOverlap ? 'No comparable GPS/UTC interval' : 'Track unavailable'}
+            </strong>
+            <span>
+              {hasNoTemporalOverlap
+                ? 'The selected Activities do not overlap in GPS/UTC time.'
+                : 'Track unavailable.'}
+            </span>
+          </section>
         )}
-        onRangeChange={commitExternalAnalysisWindowRange}
-        onManeuverSelect={selectManeuver}
-        // A plain timeline tap seeks and focuses the Primary boat like a Start tap (#247).
-        onTimelineTap={(time) => selectSessionStart({ time })}
-      />
-      {analysisWindow !== null && (
-        <div className="content-section analysis-panel-selector" role="group" aria-label="Analysis sections">
-          {([
-            ...(sessionStarts.length > 0 ? [{ key: 'start' as const, label: 'Start' }] : []),
-            { key: 'maneuvers' as const, label: 'Maneuvers' },
-            ...(effectiveTwd !== null && twdPresentation.displayDegrees !== null
-              ? [{ key: 'points' as const, label: 'Points of Sail' }] : []),
-          ]).map(({ key, label }) => (
-            <button key={key} id={`analysis-${key}-button`} type="button"
-              className={openAnalysisPanel === key ? 'is-active' : ''}
-              aria-pressed={openAnalysisPanel === key}
-              aria-expanded={openAnalysisPanel === key}
-              aria-controls={`analysis-${key}-panel`}
-              onClick={() => setOpenAnalysisPanel((current) => current === key ? null : key)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {analysisWindow !== null && sessionStarts.length > 0 && (
-        <StartAnalysisSection rows={startAnalysisRows} analysisWindow={analysisWindow} onSelect={selectSessionStart}
-          fleet={{ activities: session.activities, tracks: startFleetTracks, lines: sessionStartLines,
-            primaryId: primaryActivityId, comparisonId: comparisonActivityId, onCompare: compareContextualActivity }}
-          panel={{ expanded: openAnalysisPanel === 'start', id: 'analysis-start-panel', labelId: 'analysis-start-button' }} />
-      )}
-      {analysisWindow !== null && (
-        <ManeuverEventTable
-          panel={{ expanded: openAnalysisPanel === 'maneuvers', id: 'analysis-maneuvers-panel', labelId: 'analysis-maneuvers-button' }}
-          events={displayManeuvers}
-          primaryDetectorMode={primaryManeuverAnalytics?.detector_mode}
-          comparisonDetectorMode={comparisonManeuverAnalytics?.detector_mode}
-          primaryStatus={maneuverPresentationStatus(
-            primaryManeuverState,
-            primaryActivityId || null,
-          )}
-          comparisonStatus={comparisonActivityId === null
-            ? undefined
-            : maneuverPresentationStatus(
-                comparisonManeuverState,
-                comparisonActivityId,
-              )}
-          selectedManeuverKey={maneuverSelectionHistory[0]}
-          onSelect={selectManeuverFromTable}
-          windSectors={maneuverWindSectors}
-          sectorFilterResetKey={`${primaryActivityId}:${comparisonActivityId ?? ''}:${maneuverSectorFilterResetToken}`}
-        />
-      )}
-      {analysisWindow !== null && effectiveTwd !== null && twdPresentation.displayDegrees !== null && (
-        <WindContextSection
-          panel={{ expanded: openAnalysisPanel === 'points', id: 'analysis-points-panel', labelId: 'analysis-points-button' }}
-          effectiveTwd={effectiveTwd}
-          displayDegrees={twdPresentation.displayDegrees}
-          primary={primaryWindContext}
-          comparison={comparisonActivityId === null ? undefined : comparisonWindContext}
-          primaryProgress={primaryWindProgress}
-          comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
-          segments={windSegments}
+
+        <SelectedManeuvers current={selectedManeuver} previous={previousManeuver} />
+        <AnalysisWindow
+          availableRange={primaryPending && lastReconciliation !== null
+            ? lastReconciliation.availableRange
+            : availableRange}
           analysisWindow={analysisWindow}
-          availableRange={availableRange}
-          onSegmentSelect={(segment) => commitAnalysisWindowRange({ start: segment.start, end: segment.end })}
-          onWindowReset={() => {
-            if (availableRange !== null) requestAnalysisWindowReset(availableRange, commitAnalysisWindowRange)
-          }}
-          filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
-          comparisonSegmentClassifications={comparisonSegmentClassifications}
-          onTwdStep={stepTwd}
-          onTwdReset={resetTwd}
-          twdReference={twdReference}
-          twdPresentation={twdPresentation}
-        />
-      )}
-      <ComparisonTable
-        primaryLabel={summaryLabels.get(primaryActivity.id) ?? ''}
-        primaryMetrics={primarySummaryMetrics}
-        comparisonLabel={
-          comparisonActivity
-            ? summaryLabels.get(comparisonActivity.id)
-            : undefined
-        }
-        comparisonMetrics={comparisonSummaryMetrics}
-      />
-      <MetricSelector
-        selectedMetric={selectedMetric}
-        onChange={setSelectedMetric}
-      />
-      {selectedMetric === 'VS'
-        ? analysisWindow && primaryTrack && (
-            <VsDistributionView
-              primarySamples={primaryTrack.samples}
-              comparisonSamples={comparisonTrack?.samples}
-              analysisWindow={analysisWindow}
-            />
-          )
-        : (
-            <MetricChart
-              metric={selectedMetric}
-              primarySamples={canReplay ? primaryWindowSamples : null}
-              comparisonSamples={comparisonActivity ? comparisonWindowSamples : undefined}
-              playbackTime={canReplay ? playbackTime : null}
-              primaryLabel={formatActivityIdentity(primaryActivity)}
-              comparisonLabel={
-                comparisonActivity
-                  ? formatActivityIdentity(comparisonActivity)
-                  : undefined
-              }
-            />
+          primarySamples={primaryAvailableSamples}
+          comparisonSamples={comparisonAvailableSamples}
+          primaryGaps={primaryTrackGaps}
+          comparisonGaps={comparisonTrackGaps}
+          maneuvers={timelineManeuvers}
+          sessionStarts={canReplay && availableRange !== null ? sessionStarts : []}
+          onSessionStartSelect={selectSessionStart}
+          onRaceStartSelect={selectSessionStart}
+          sessionRaces={sessionRaces}
+          hasComparison={comparisonActivityId !== null}
+          {...createAnalysisWindowSummaryMetrics(
+            primarySummaryMetrics,
+            comparisonActivityId !== null,
+            comparisonSummaryMetrics,
           )}
-      {analysisWindow !== null && (
-        <ManeuverProfiles
-          primary={primaryProfilePopulation}
-          comparison={comparisonActivityId === null ? undefined : comparisonProfilePopulation}
+          {...createAnalysisWindowManeuverCounts(
+            primaryManeuverAnalytics,
+            comparisonManeuverAnalytics,
+            displayManeuvers,
+          )}
+          replay={createAnalysisWindowReplay(
+            canReplay,
+            playbackTime,
+            isPlaying,
+            speed,
+            togglePlayback,
+            setSpeed,
+          )}
+          onRangeChange={commitExternalAnalysisWindowRange}
+          onManeuverSelect={selectManeuver}
+          // A plain timeline tap seeks and focuses the Primary boat like a Start tap (#247).
+          onTimelineTap={(time) => selectSessionStart({ time })}
         />
-      )}
-      <IndividualAnalysis
-        primaryActivity={{
-          id: primaryActivity.id,
-          label: formatActivityIdentity(primaryActivity),
-          samples: canReplay ? primaryWindowSamples : null,
-          canonicalSamples: primaryTrack?.samples ?? null,
-          colorRole: 'primary',
-        }}
-        comparisonActivity={comparisonActivity && comparisonTrack
-          ? {
-              id: comparisonActivity.id,
-              label: formatActivityIdentity(comparisonActivity),
-              samples: comparisonWindowSamples,
-              canonicalSamples: comparisonTrack.samples,
-              colorRole: 'comparison',
-            }
-          : undefined}
-        playbackTime={canReplay ? playbackTime : null}
-        analysisWindow={analysisWindow}
-      />
+        {analysisWindow !== null && (
+          <div className="content-section analysis-panel-selector" role="group" aria-label="Analysis sections">
+            {([
+              ...(sessionStarts.length > 0 ? [{ key: 'start' as const, label: 'Start' }] : []),
+              { key: 'maneuvers' as const, label: 'Maneuvers' },
+              ...(effectiveTwd !== null && twdPresentation.displayDegrees !== null
+                ? [{ key: 'points' as const, label: 'Points of Sail' }] : []),
+            ]).map(({ key, label }) => (
+              <button key={key} id={`analysis-${key}-button`} type="button"
+                className={openAnalysisPanel === key ? 'is-active' : ''}
+                aria-pressed={openAnalysisPanel === key}
+                aria-expanded={openAnalysisPanel === key}
+                aria-controls={`analysis-${key}-panel`}
+                onClick={() => setOpenAnalysisPanel((current) => current === key ? null : key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {analysisWindow !== null && sessionStarts.length > 0 && (
+          <StartAnalysisSection rows={startAnalysisRows} analysisWindow={analysisWindow} onSelect={selectSessionStart}
+            fleet={{ activities: session.activities, tracks: startFleetTracks, lines: sessionStartLines,
+              primaryId: primaryActivityId, comparisonId: comparisonActivityId, onCompare: compareContextualActivity }}
+            panel={{ expanded: openAnalysisPanel === 'start', id: 'analysis-start-panel', labelId: 'analysis-start-button' }} />
+        )}
+        {analysisWindow !== null && (
+          <ManeuverEventTable
+            panel={{ expanded: openAnalysisPanel === 'maneuvers', id: 'analysis-maneuvers-panel', labelId: 'analysis-maneuvers-button' }}
+            events={displayManeuvers}
+            primaryDetectorMode={primaryManeuverAnalytics?.detector_mode}
+            comparisonDetectorMode={comparisonManeuverAnalytics?.detector_mode}
+            primaryStatus={maneuverPresentationStatus(
+              primaryManeuverState,
+              primaryActivityId || null,
+            )}
+            comparisonStatus={comparisonActivityId === null
+              ? undefined
+              : maneuverPresentationStatus(
+                  comparisonManeuverState,
+                  comparisonActivityId,
+                )}
+            selectedManeuverKey={maneuverSelectionHistory[0]}
+            onSelect={selectManeuverFromTable}
+            windSectors={maneuverWindSectors}
+            sectorFilterResetKey={`${primaryActivityId}:${comparisonActivityId ?? ''}:${maneuverSectorFilterResetToken}`}
+          />
+        )}
+        {analysisWindow !== null && effectiveTwd !== null && twdPresentation.displayDegrees !== null && (
+          <WindContextSection
+            panel={{ expanded: openAnalysisPanel === 'points', id: 'analysis-points-panel', labelId: 'analysis-points-button' }}
+            effectiveTwd={effectiveTwd}
+            displayDegrees={twdPresentation.displayDegrees}
+            primary={primaryWindContext}
+            comparison={comparisonActivityId === null ? undefined : comparisonWindContext}
+            primaryProgress={primaryWindProgress}
+            comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
+            segments={windSegments}
+            analysisWindow={analysisWindow}
+            availableRange={availableRange}
+            onSegmentSelect={(segment) => commitAnalysisWindowRange({ start: segment.start, end: segment.end })}
+            onWindowReset={() => {
+              if (availableRange !== null) requestAnalysisWindowReset(availableRange, commitAnalysisWindowRange)
+            }}
+            filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
+            comparisonSegmentClassifications={comparisonSegmentClassifications}
+            onTwdStep={stepTwd}
+            onTwdReset={resetTwd}
+            twdReference={twdReference}
+            twdPresentation={twdPresentation}
+          />
+        )}
+        <ComparisonTable
+          primaryLabel={summaryLabels.get(primaryActivity.id) ?? ''}
+          primaryMetrics={primarySummaryMetrics}
+          comparisonLabel={
+            comparisonActivity
+              ? summaryLabels.get(comparisonActivity.id)
+              : undefined
+          }
+          comparisonMetrics={comparisonSummaryMetrics}
+        />
+      </div>
+
+      <div className="viewer-column">
+        <MetricSelector
+          selectedMetric={selectedMetric}
+          onChange={setSelectedMetric}
+        />
+        {selectedMetric === 'VS'
+          ? analysisWindow && primaryTrack && (
+              <VsDistributionView
+                primarySamples={primaryTrack.samples}
+                comparisonSamples={comparisonTrack?.samples}
+                analysisWindow={analysisWindow}
+              />
+            )
+          : (
+              <MetricChart
+                metric={selectedMetric}
+                primarySamples={canReplay ? primaryWindowSamples : null}
+                comparisonSamples={comparisonActivity ? comparisonWindowSamples : undefined}
+                playbackTime={canReplay ? playbackTime : null}
+                primaryLabel={formatActivityIdentity(primaryActivity)}
+                comparisonLabel={
+                  comparisonActivity
+                    ? formatActivityIdentity(comparisonActivity)
+                    : undefined
+                }
+              />
+            )}
+        {analysisWindow !== null && (
+          <ManeuverProfiles
+            primary={primaryProfilePopulation}
+            comparison={comparisonActivityId === null ? undefined : comparisonProfilePopulation}
+          />
+        )}
+        <IndividualAnalysis
+          primaryActivity={{
+            id: primaryActivity.id,
+            label: formatActivityIdentity(primaryActivity),
+            samples: canReplay ? primaryWindowSamples : null,
+            canonicalSamples: primaryTrack?.samples ?? null,
+            colorRole: 'primary',
+          }}
+          comparisonActivity={comparisonActivity && comparisonTrack
+            ? {
+                id: comparisonActivity.id,
+                label: formatActivityIdentity(comparisonActivity),
+                samples: comparisonWindowSamples,
+                canonicalSamples: comparisonTrack.samples,
+                colorRole: 'comparison',
+              }
+            : undefined}
+          playbackTime={canReplay ? playbackTime : null}
+          analysisWindow={analysisWindow}
+        />
+      </div>
     </main>
   )
 }

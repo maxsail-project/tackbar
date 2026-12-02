@@ -3407,7 +3407,8 @@ input:focus-visible {
 
 @media (min-width: 700px) {
   .sessions-content,
-  .viewer-page > :not(.map-panel) {
+  .viewer-page > :not(.map-panel),
+  .viewer-column > :not(.map-panel) {
     padding-right: max(28px, calc((100vw - 880px) / 2));
     padding-left: max(28px, calc((100vw - 880px) / 2));
   }
@@ -3448,6 +3449,46 @@ input:focus-visible {
   .session-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* #278: in the default single column the Viewer column wrappers generate no box. */
+.viewer-column { display: contents; }
+
+/* #278: two Viewer columns for tablets in landscape and laptops. Requiring height as
+   well as width keeps a phone in landscape in one column. Both columns scroll with the page.
+   The columns are capped at 1760px and centred; the header band stays full width. */
+@media (min-width: 1024px) and (min-height: 500px) {
+  .viewer-page {
+    display: grid;
+    grid-template-columns: minmax(560px, 2fr) minmax(360px, 1fr);
+    align-content: start;
+    padding-right: max(0px, calc((100vw - 1760px) / 2));
+    padding-left: max(0px, calc((100vw - 1760px) / 2));
+  }
+
+  .viewer-page > .viewer-header {
+    grid-column: 1 / -1;
+    margin-right: min(0px, calc((1760px - 100vw) / 2));
+    margin-left: min(0px, calc((1760px - 100vw) / 2));
+    padding-right: max(16px, calc((100vw - 1760px) / 2 + 16px));
+    padding-left: max(16px, calc((100vw - 1760px) / 2 + 16px));
+  }
+
+  .viewer-page > .viewer-column {
+    display: block;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .viewer-page > .viewer-column + .viewer-column { border-left: 1px solid #d3e0e2; }
+
+  .viewer-column > :not(.map-panel) {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  /* The map fills its column, beyond its single-column width cap. */
+  .viewer-column > .map-panel { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
