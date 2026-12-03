@@ -2,6 +2,64 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.33 Californian — Be water, my friend
+
+### English
+
+This release makes the Session Viewer easier to explore on wider screens and lets sailors move directly between Points of Sail segments, including the time around a known Start.
+
+### Changed
+
+* On landscape tablets and laptops at least 1024 px wide and 500 px high, the original and temporary Viewers use a centered content width of up to 1200 px and a map height fitted to the viewport. Individual Analysis charts, Maneuver Profiles charts and Insights, and VS distributions use the width inside their sections while preserving the single reading flow, section order and controls. Smaller layouts are unchanged.
+* The Points of Sail **Wind Segments (P)** list and type counts cover all of P's segments over the available range, independent of the current Analysis Window. Selecting a row sets that window without shrinking the list; another row or type can be selected directly. **All** remains the first type button, and the Analysis Window **Reset** returns to the full range.
+
+### Added
+
+* When the Viewer has a Session Start, the segment list includes a **Start** row from five minutes before to two minutes after its gun, clipped to the available range and marked `partial` when clipped. A **Start** type button appears only when such rows exist. These rows overlap the existing wind segments without changing their calculation or Points of Sail metrics.
+
+### Limitations
+
+Start rows require an existing Viewer Session Start; they do not infer a new gun or create a persisted segment. The wide layout applies only at the stated viewport threshold.
+
+### Issues
+
+- [#279](https://github.com/maxsail-project/tackbar/issues/279) — [#279] Use the width inside each Viewer section on landscape tablets and laptops
+- [#280](https://github.com/maxsail-project/tackbar/issues/280) — [#280] Make Points of Sail segments a selector and add Start segments before the gun
+
+### Validation
+
+The completed Issues record independent reviews and product-owner manual PASS checks, including representative screen sizes for #279 and Sessions with and without a gun for #280. [SonarQube CI on the merged main candidate](https://github.com/maxsail-project/tackbar/actions/runs/47114355452) passed for `7a11422`, including frontend tests, typecheck, Quality Gate and production build. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests.
+
+---
+
+### Español
+
+Esta versión facilita la exploración del Session Viewer en pantallas anchas y permite pasar directamente entre segmentos de Points of Sail, incluido el intervalo alrededor de una Start conocida.
+
+### Cambiado
+
+* En tablets apaisadas y portátiles con una pantalla de al menos 1024 px de ancho y 500 px de alto, los Viewers originales y temporales usan un contenido centrado de hasta 1200 px y una altura de mapa adaptada a la pantalla. Los gráficos de Individual Analysis, los gráficos e Insights de Maneuver Profiles y las distribuciones VS aprovechan el ancho dentro de sus secciones sin alterar el recorrido de lectura único, el orden de secciones ni los controles. Los diseños más pequeños no cambian.
+* La lista **Wind Segments (P)** de Points of Sail y los recuentos por tipo abarcan todos los segmentos de P en el intervalo disponible, independientemente de la Analysis Window actual. Seleccionar una fila establece esa ventana sin reducir la lista; se puede elegir directamente otra fila u otro tipo. **All** sigue siendo el primer botón de tipo, y **Reset** de la Analysis Window recupera el intervalo completo.
+
+### Añadido
+
+* Cuando el Viewer tiene una Session Start, la lista incorpora una fila **Start** desde cinco minutos antes hasta dos minutos después del gun, recortada al intervalo disponible y marcada como `partial` si se recorta. El botón de tipo **Start** solo aparece cuando existen esas filas. Se solapan con los segmentos de viento sin cambiar su cálculo ni las métricas de Points of Sail.
+
+### Limitaciones
+
+Las filas Start requieren una Session Start ya existente en el Viewer; no infieren un nuevo gun ni crean un segmento persistido. El diseño ancho solo se aplica a partir del umbral de pantalla indicado.
+
+### Issues
+
+- [#279](https://github.com/maxsail-project/tackbar/issues/279) — [#279] Use the width inside each Viewer section on landscape tablets and laptops
+- [#280](https://github.com/maxsail-project/tackbar/issues/280) — [#280] Make Points of Sail segments a selector and add Start segments before the gun
+
+### Validación
+
+Los Issues completados registran revisiones independientes y pruebas manuales **PASS** del responsable de producto, con tamaños de pantalla representativos para #279 y Sessions con y sin gun para #280. El [CI de SonarQube sobre el candidato integrado en main](https://github.com/maxsail-project/tackbar/actions/runs/47114355452) pasó para `7a11422`, incluidas las pruebas del frontend, typecheck, Quality Gate y build de producción. Durante la preparación se comprobaron la inclusión de los Issues completados, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.32 Californian — Tutti Frutti
 
 ### English
