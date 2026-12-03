@@ -25,7 +25,7 @@ import {
 import type { WindSegment } from '../utils/windSegments'
 import { MINUS_SIGN, formatRounded } from '../utils/numberFormat'
 import { TwdDetail, TwdStepper } from './TwdControl'
-import WindSegmentsList, { countListedWindSegments, formatWindSegmentCount } from './WindSegmentsSection'
+import WindSegmentsList, { formatWindSegmentCount } from './WindSegmentsSection'
 
 type Role = 'primary' | 'comparison'
 
@@ -38,13 +38,10 @@ interface WindContextSectionProps {
   comparison?: WindContextResult
   primaryProgress?: WindProgress
   comparisonProgress?: WindProgress
-  /** P-referenced wind segments over P's full track (#192.3); the list is filter-only (#192.3.1). */
+  /** P-referenced wind segments over P's full track (#192.3); all are listed and counted (#280 D1, D2). */
   segments?: WindSegment[]
   analysisWindow?: AnalysisWindowRange | null
-  availableRange?: AnalysisWindowRange | null
   onSegmentSelect?: (segment: WindSegment) => void
-  /** Same handler and side effects as the Analysis Window Reset. */
-  onWindowReset?: () => void
   /** Changing this (the Primary Activity) resets the segment filter to All. */
   filterResetKey?: string
   comparisonSegmentClassifications?: WindWindowClassification[]
@@ -178,9 +175,7 @@ export default function WindContextSection({
   comparisonProgress,
   segments = [],
   analysisWindow = null,
-  availableRange = null,
   onSegmentSelect = () => undefined,
-  onWindowReset,
   filterResetKey = '',
   comparisonSegmentClassifications,
   onTwdStep,
@@ -244,7 +239,7 @@ export default function WindContextSection({
       {!panel && <div className="maneuver-section__header">
         <p className="section-kicker" id="wind-context-title">Points of Sail</p>
         <span className="wind-section__summary" data-wind-context-summary>
-          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, countListedWindSegments(segments, analysisWindow))}
+          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, segments.length)}
         </span>
         <button
           type="button"
@@ -262,13 +257,11 @@ export default function WindContextSection({
 
       <div id={contentId} hidden={!expanded}>
         {panel && <p className="wind-section__summary wind-section__summary--panel" data-wind-context-summary>
-          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, countListedWindSegments(segments, analysisWindow))}
+          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, segments.length)}
         </p>}
         <WindSegmentsList
           segments={segments}
           analysisWindow={analysisWindow}
-          availableRange={availableRange}
-          onWindowReset={onWindowReset}
           onSegmentSelect={onSegmentSelect}
           filterResetKey={filterResetKey}
           comparisonSegmentClassifications={comparisonSegmentClassifications}
