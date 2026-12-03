@@ -3450,6 +3450,57 @@ input:focus-visible {
   }
 }
 
+/* #279: wide Session Viewer (landscape tablets and laptops). One reading flow with a
+   wider content cap; selected sections arrange their own content side by side. */
+@media (min-width: 1024px) and (min-height: 500px) {
+  .viewer-page > :not(.map-panel) {
+    padding-right: max(28px, calc((100vw - 1200px) / 2));
+    padding-left: max(28px, calc((100vw - 1200px) / 2));
+  }
+
+  /* The map matches the content width and fits the viewport height. */
+  .viewer-page > .map-panel {
+    width: calc(100% - 2 * max(28px, calc((100vw - 1200px) / 2)));
+    height: clamp(360px, calc(100svh - 48px), 600px);
+  }
+
+  .individual-analysis__activity {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .individual-analysis__activity h3,
+  .individual-analysis__activity .individual-sog-cog-chart:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .individual-analysis__activity .individual-heel-sog-density {
+    padding-top: 24px;
+    border-left: 1px solid #d3e0e2;
+  }
+
+  /* Only a profile chart and the Insights table that follows it share a row, so
+     TRACE, which has no such chart, stays stacked. */
+  .maneuver-profile {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+
+  .maneuver-profile > * {
+    grid-column: 1 / -1;
+  }
+
+  .maneuver-profile > .metric-chart__canvas {
+    grid-column: 1;
+  }
+
+  .maneuver-profile > .metric-chart__canvas + .maneuver-insights {
+    grid-column: 2;
+    margin-top: 12px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
