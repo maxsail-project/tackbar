@@ -388,7 +388,7 @@ describe('Viewer TWD state', () => {
     expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true'])
     expect(container.querySelector('#analysis-start-panel')!.hasAttribute('hidden')).toBe(true)
     expect(container.querySelector('#analysis-points-panel')!.hasAttribute('hidden')).toBe(false)
-    expect(container.querySelector('#analysis-points-panel')!.firstElementChild?.textContent).toBe('1 segment · TWD 090° · Upwind')
+    expect(container.querySelector('#analysis-points-panel')!.firstElementChild?.textContent).toBe('2 segments · TWD 090° · Upwind')
     await click('#analysis-start-button')
     expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
     await click('#analysis-start-button')
@@ -440,7 +440,8 @@ describe('Viewer TWD state', () => {
     // #243: no disclosure; only the collapsed panel body itself hides the breakdown.
     expect([...body.querySelectorAll('button')].map((button) => button.textContent)).not.toContain('Sector breakdown')
     expect(body.querySelector('[aria-label="Sector breakdown"]')!.closest('[hidden]')).toBe(body)
-    expect(section()!.querySelector('[data-wind-context-summary]')!.textContent).toBe('1 segment · TWD 090° · Upwind')
+    // One wind segment plus the entry for the inferred Start (#280 D8).
+    expect(section()!.querySelector('[data-wind-context-summary]')!.textContent).toBe('2 segments · TWD 090° · Upwind')
     const reference = () => `${section()!.querySelector('[data-wind-twd-value]')!.textContent} · ${section()!.querySelector('[data-wind-twd-source]')!.textContent}`
     const primaryRow = () => `${section()!.querySelector('[data-wind-role="primary"]')!.textContent} ${section()!.querySelector('[data-wind-conclusion-title]')!.textContent}`
     const metricText = (key: string, role = 'primary') => section()!.querySelector(`[data-wind-metric="${key}"] [data-wind-metric-role="${role}"]`)?.textContent
@@ -500,10 +501,11 @@ describe('Viewer TWD state', () => {
   it.each(['original', 'temporary'] as const)('does not split or relabel P wind segments at an inferred Start on %s access', async (accessKind) => {
     await mountViewer(accessKind, windSession)
     // Inferred Start S1 at +5.25 s stays on the timeline but does not bound segments; all time is under 90 s.
+    // Its Start entry (#280 D7) is an additional row clipped to the 10 s track.
     expect(container.querySelector('[data-start="S1"]')).not.toBeNull()
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('.wind-context-section [data-wind-segment]')]
-    expect(rows.map((row) => row.dataset.windSegment)).toEqual(['unclassified'])
-    expect(rows[0].textContent).toBe('Unclassified10:00:00–10:00:1010s')
+    expect(rows.map((row) => row.dataset.windSegment)).toEqual(['start', 'unclassified'])
+    expect(rows.map((row) => row.textContent)).toEqual(['Startpartial10:00:00–10:00:1010s', 'Unclassified10:00:00–10:00:1010s'])
     expect(container.querySelector('.wind-context-section [data-wind-segment-comparison]')).toBeNull()
     expect(container.querySelector('.wind-context-section .wind-segments__table + .wind-context-table-wrap')).toBeNull()
   })
@@ -697,8 +699,34 @@ describe('Viewer TWD state', () => {
       ] })
       await mountViewer('original', longWindSession)
       expect(container.querySelector('[data-start="S1"]')).not.toBeNull()
-      expect(kinds()).toEqual(['upwind', 'reaching'])
-      expect(rows().map((row) => row.querySelector('td:nth-child(2)')!.textContent)).toEqual(['10:00:00–10:03:21', '10:03:21–10:06:40'])
+      expect(kinds()).toEqual(['start', 'upwind', 'reaching'])
+      expect(rows().slice(1).map((row) => row.querySelector('td:nth-child(2)')!.textContent)).toEqual(['10:00:00–10:03:21', '10:03:21–10:06:40'])
+    })
+
+    it.each(['original', 'temporary'] as const)('lists a Start entry that sets the Analysis Window around the gun on %s access', async (accessKind) => {
+      vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [
+        { activity_id: 'a', race_timer_events: [{ timestamp: new Date(start + 320_000).toISOString(), event_type: 3 }], line_positions: [] },
+      ] })
+      await mountViewer(accessKind, longWindSession)
+      await choose('Compare', 'b')
+      const option = (filter: string) => segmentsSection().querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
+      const summary = () => section().querySelector('[data-wind-context-summary]')!.textContent
+      expect(option('all').textContent).toBe('All 3')
+      expect(option('start').textContent).toBe('Start 1')
+      expect(summary()).toMatch(/^3 segments · /)
+      await act(async () => option('start').click())
+      expect(kinds()).toEqual(['start'])
+      // Gun at +320 s: from +20 s, clipped at the +400 s end of the track.
+      const cells = () => [...rows()[0].querySelectorAll('td')].map((cell) => cell.textContent)
+      expect(cells()).toEqual(['Startpartial', '10:00:20–10:06:40', '6m20s', '—'])
+      expect(pressed()).toEqual(['false'])
+      await act(async () => rows()[0].querySelector('button')!.click())
+      expect(pressed()).toEqual(['true'])
+      expect(playbackTime()).toBe(String(start + 20_000))
+      expect(option('start').getAttribute('aria-pressed')).toBe('true')
+      expect(summary()).toMatch(/^3 segments · /)
+      await choose('My track', 'c')
+      expect(option('all').getAttribute('aria-pressed')).toBe('true')
     })
   })
 

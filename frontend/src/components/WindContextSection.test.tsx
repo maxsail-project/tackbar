@@ -418,6 +418,19 @@ describe('WindContextSection', () => {
     expect(body).not.toContain('Reset wind segments')
   })
 
+  it('includes Start entries in the summary and All counts', () => {
+    const markup = renderToStaticMarkup(<WindContextSection
+      effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={upwind}
+      segments={segments} availableRange={{ start: t0, end: t0 + 420_000 }}
+      sessionStarts={[{ label: 'S1', time: t0 + 330_000 }, { label: 'S2', time: t0 + 3_600_000 }]}
+      analysisWindow={{ start: t0, end: t0 + 420_000 }}
+    />)
+    const [header, body] = markup.split('hidden=""')
+    expect(text(header)).toContain('Points of Sail 3 segments · TWD 105° · Upwind')
+    expect(text(body)).toContain('All 3 Start 1 Up 1 Reach 1 Down 0 Other 0')
+    expect(body.match(/data-wind-segment="/g)).toHaveLength(3)
+  })
+
   it('always renders the Sector breakdown with per-Activity shares and no disclosure', () => {
     const markup = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={upwind} comparison={downwind}

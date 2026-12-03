@@ -3,8 +3,10 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { START_SEGMENT_AFTER_MS, START_SEGMENT_BEFORE_MS } from '../config/windContext'
+import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import type { WindSegment } from '../utils/windSegments'
-import WindSegmentsList, { formatWindSegmentCount } from './WindSegmentsSection'
+import WindSegmentsList, { buildStartSegments, formatWindSegmentCount } from './WindSegmentsSection'
 
 const t0 = Date.UTC(2025, 5, 21, 11, 30)
 const segments: WindSegment[] = [
@@ -204,7 +206,7 @@ describe('WindSegmentsList', () => {
       document.body.append(container)
       const root = createRoot(container)
       let analysisWindow = initialWindow
-      const onSegmentSelect = vi.fn((segment: WindSegment) => {
+      const onSegmentSelect = vi.fn((segment: AnalysisWindowRange) => {
         analysisWindow = { start: segment.start, end: segment.end }
       })
       const render = () => act(async () => root.render(<WindSegmentsList
@@ -279,5 +281,184 @@ describe('WindSegmentsList', () => {
       expect(view.onSegmentSelect).toHaveBeenCalledTimes(1)
       await view.dispose()
     })
+  })
+})
+
+describe('WindSegmentsList Start entries (#280.2)', () => {
+  const range = { start: t0, end: t0 + 820_000 }
+  const gun = (label: string, seconds: number) => ({ label, time: t0 + seconds * 1_000 })
+  // S1 covers 11:31:00–11:38:00; S2 covers 11:35:00–11:42:00 and starts with the Upwind segment.
+  const starts = [gun('S1', 360), gun('S2', 600)]
+
+  async function mount(initial: Partial<Parameters<typeof WindSegmentsList>[0]> = {}) {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    let props: Parameters<typeof WindSegmentsList>[0] = {
+      segments, sessionStarts: starts, availableRange: range, analysisWindow: range, filterResetKey: 'a',
+      onSegmentSelect: () => undefined, ...initial,
+    }
+    // The parent applies each committed range as the Analysis Window, as the Viewer does.
+    const onSegmentSelect = vi.fn((selected: AnalysisWindowRange) => {
+      props = { ...props, analysisWindow: { start: selected.start, end: selected.end } }
+    })
+    const render = async (next: Partial<Parameters<typeof WindSegmentsList>[0]> = {}) => {
+      props = { ...props, ...next }
+      await act(async () => root.render(<WindSegmentsList {...props} onSegmentSelect={onSegmentSelect} />))
+    }
+    await render()
+    const rows = () => [...container.querySelectorAll<HTMLTableRowElement>('[data-wind-segment]')]
+    const kinds = () => rows().map((row) => row.dataset.windSegment)
+    const cell = (row: HTMLTableRowElement, column: number) => row.querySelector(`td:nth-child(${column})`)!.textContent
+    const options = () => [...container.querySelectorAll<HTMLButtonElement>('.wind-segments__filter-option')]
+    const option = (filter: string) => container.querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
+    const pressed = () => rows().map((row) => row.querySelector('button')!.getAttribute('aria-pressed'))
+    const click = async (element: HTMLElement) => { await act(async () => element.click()); await render() }
+    const dispose = async () => { await act(async () => root.unmount()); container.remove() }
+    return { container, render, rows, kinds, cell, options, option, pressed, click, dispose, onSegmentSelect }
+  }
+
+  it('builds one entry per Session Start from five minutes before to two minutes after the gun', () => {
+    expect(START_SEGMENT_BEFORE_MS).toBe(300_000)
+    expect(START_SEGMENT_AFTER_MS).toBe(120_000)
+    expect(buildStartSegments(starts, range)).toEqual([
+      { label: 'S1', start: t0 + 60_000, end: t0 + 480_000, clipped: false },
+      { label: 'S2', start: t0 + 300_000, end: t0 + 720_000, clipped: false },
+    ])
+    expect(buildStartSegments(starts, null)).toEqual([])
+    expect(buildStartSegments([], range)).toEqual([])
+  })
+
+  it('clips an entry to the available range and drops a Start with no time inside it', () => {
+    expect(buildStartSegments([gun('before', 100), gun('after', 800), gun('exact', 300), gun('exact-end', 700)], range)).toEqual([
+      { label: 'before', start: t0, end: t0 + 220_000, clipped: true },
+      { label: 'after', start: t0 + 500_000, end: t0 + 820_000, clipped: true },
+      { label: 'exact', start: t0, end: t0 + 420_000, clipped: false },
+      { label: 'exact-end', start: t0 + 400_000, end: t0 + 820_000, clipped: false },
+    ])
+    // Entirely outside, including intervals that only touch an end of the range.
+    expect(buildStartSegments([gun('a', -120), gun('b', -1_000), gun('c', 1_120), gun('d', 2_000)], range)).toEqual([])
+  })
+
+  it('marks a clipped entry partial with the existing hint and accessible-name suffix', async () => {
+    const view = await mount({ sessionStarts: [gun('S1', 100), gun('S2', 2_000)] })
+    expect(view.kinds().filter((kind) => kind === 'start')).toHaveLength(1)
+    const row = view.rows()[0]
+    expect(row.dataset.windSegmentPartial).toBe('true')
+    expect(row.querySelector('.wind-segments__partial')!.textContent).toBe('partial')
+    expect(row.querySelector('button')!.getAttribute('aria-label'))
+      .toBe('Set Analysis Window to Start segment 11:30:00–11:33:40 UTC, partly outside the current window')
+    await view.click(row.querySelector('button')!)
+    expect(view.onSegmentSelect).toHaveBeenCalledWith({ start: t0, end: t0 + 220_000 })
+    // Still clipped while it is the selected window.
+    expect(view.rows()[0].dataset.windSegmentPartial).toBe('true')
+    expect(view.pressed()[0]).toBe('true')
+    await view.dispose()
+  })
+
+  it('applies the overlap rule for partial to an unclipped entry too', async () => {
+    const view = await mount()
+    const startRow = () => view.rows().filter((row) => row.dataset.windSegment === 'start')[0]
+    expect(startRow().dataset.windSegmentPartial).toBeUndefined()
+    await view.render({ analysisWindow: { start: t0 + 400_000, end: t0 + 700_000 } })
+    expect(startRow().dataset.windSegmentPartial).toBe('true')
+    await view.render({ analysisWindow: { start: t0 + 750_000, end: t0 + 800_000 } })
+    expect(startRow().dataset.windSegmentPartial).toBeUndefined()
+    await view.dispose()
+  })
+
+  it('adds Start rows sorted by start time without changing the wind segments', async () => {
+    const original = structuredClone(segments)
+    const view = await mount()
+    expect(view.kinds()).toEqual(['unclassified', 'start', 'start', 'upwind', 'unclassified', 'reaching'])
+    expect(view.rows().map((row) => view.cell(row, 2))).toEqual([
+      '11:30:00–11:35:00', '11:31:00–11:38:00', '11:35:00–11:42:00',
+      '11:35:00–11:41:10', '11:41:10–11:41:55', '11:41:55–11:43:40',
+    ])
+    expect(view.cell(view.rows()[1], 1)).toBe('Start')
+    expect(view.cell(view.rows()[1], 3)).toBe('7m00s')
+    const button = view.rows()[1].querySelector('button')!
+    expect(button.getAttribute('aria-label')).toBe('Set Analysis Window to Start segment 11:31:00–11:38:00 UTC')
+    expect(button.classList.contains('wind-segments__label--muted')).toBe(false)
+    expect(view.rows()[1].classList.contains('wind-segments__row--secondary')).toBe(false)
+    expect(segments).toEqual(original)
+    await view.dispose()
+  })
+
+  it('offers Start right after All only with Start entries, counting them in All', async () => {
+    const view = await mount()
+    expect(view.options().map((button) => button.textContent))
+      .toEqual(['All 6', 'Start 2', 'Up 1', 'Reach 1', 'Down 0', 'Other 2'])
+    expect(view.option('all').getAttribute('aria-label')).toBe('All, 6 segments')
+    expect(view.option('start').getAttribute('aria-label')).toBe('Start, 2 segments')
+    expect(view.option('start').getAttribute('aria-pressed')).toBe('false')
+    await view.click(view.option('start'))
+    expect(view.option('start').getAttribute('aria-pressed')).toBe('true')
+    expect(view.kinds()).toEqual(['start', 'start'])
+    await view.click(view.option('upwind'))
+    expect(view.kinds()).toEqual(['upwind'])
+    await view.render({ sessionStarts: [starts[0]] })
+    expect(view.option('start').textContent).toBe('Start 1')
+    expect(view.option('start').getAttribute('aria-label')).toBe('Start, 1 segment')
+    await view.render({ sessionStarts: [] })
+    expect(view.option('start')).toBeNull()
+    expect(view.option('all').textContent).toBe('All 4')
+    await view.dispose()
+  })
+
+  it('resets the Start selection to All on a new Primary and when no Start entry remains', async () => {
+    const view = await mount()
+    await view.click(view.option('start'))
+    await view.render({ filterResetKey: 'b' })
+    expect(view.option('all').getAttribute('aria-pressed')).toBe('true')
+    expect(view.rows()).toHaveLength(6)
+    await view.click(view.option('start'))
+    await view.render({ availableRange: { start: t0 + 800_000, end: t0 + 820_000 }, sessionStarts: [gun('S1', 360)] })
+    expect(view.option('start')).toBeNull()
+    expect(view.option('all').getAttribute('aria-pressed')).toBe('true')
+    expect(view.rows()).toHaveLength(4)
+    expect(view.container.querySelector('[data-wind-segments-empty]')).toBeNull()
+    await view.dispose()
+  })
+
+  it('shows — in the C column for Start rows and keeps wind classifications aligned', async () => {
+    const view = await mount({ comparisonSegmentClassifications: ['unavailable', 'upwind', 'mixed', 'reaching'] })
+    expect(view.rows().map((row) => view.cell(row, 4))).toEqual(['Unavailable', '—', '—', 'Upwind', 'Mixed', 'Reaching'])
+    await view.click(view.option('start'))
+    expect(view.rows().map((row) => view.cell(row, 4))).toEqual(['—', '—'])
+    await view.click(view.option('unclassified'))
+    expect(view.rows().map((row) => view.cell(row, 4))).toEqual(['Unavailable', 'Mixed'])
+    await view.dispose()
+  })
+
+  it('commits a Start row once, highlights it and ignores re-activation', async () => {
+    const view = await mount()
+    await view.click(view.option('start'))
+    const buttons = view.options().map((button) => button.textContent)
+    await view.click(view.rows()[0].querySelector('button')!)
+    expect(view.onSegmentSelect).toHaveBeenCalledTimes(1)
+    expect(view.onSegmentSelect).toHaveBeenCalledWith({ start: t0 + 60_000, end: t0 + 480_000 })
+    expect(view.pressed()).toEqual(['true', 'false'])
+    expect(view.rows()[0].classList.contains('wind-segments__row--current')).toBe(true)
+    expect(view.options().map((button) => button.textContent)).toEqual(buttons)
+    await view.click(view.rows()[0].querySelector('button')!)
+    await view.click(view.rows()[0].querySelector<HTMLTableCellElement>('td:nth-child(2)')!)
+    expect(view.onSegmentSelect).toHaveBeenCalledTimes(1)
+    await view.click(view.rows()[1].querySelector('button')!)
+    expect(view.onSegmentSelect).toHaveBeenCalledTimes(2)
+    expect(view.pressed()).toEqual(['false', 'true'])
+    await view.dispose()
+  })
+
+  it('renders exactly the wind segment list without a Start entry', () => {
+    const render = (props: Partial<Parameters<typeof WindSegmentsList>[0]>) => renderToStaticMarkup(<WindSegmentsList
+      segments={segments} analysisWindow={range} onSegmentSelect={vi.fn()} filterResetKey="a"
+      comparisonSegmentClassifications={['unavailable', 'upwind', 'mixed', 'reaching']} {...props}
+    />)
+    const baseline = render({})
+    expect(baseline).not.toContain('data-wind-segment-filter="start"')
+    expect(render({ sessionStarts: [], availableRange: range })).toBe(baseline)
+    expect(render({ sessionStarts: [gun('S1', 2_000)], availableRange: range })).toBe(baseline)
   })
 })

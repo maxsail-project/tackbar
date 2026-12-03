@@ -1497,8 +1497,10 @@ export function SessionViewer({
           primaryProgress={primaryWindProgress}
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
           segments={windSegments}
+          sessionStarts={sessionStarts}
+          availableRange={availableRange}
           analysisWindow={analysisWindow}
-          onSegmentSelect={(segment) => commitAnalysisWindowRange({ start: segment.start, end: segment.end })}
+          onSegmentSelect={(range) => commitAnalysisWindowRange({ start: range.start, end: range.end })}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
           comparisonSegmentClassifications={comparisonSegmentClassifications}
           onTwdStep={stepTwd}
