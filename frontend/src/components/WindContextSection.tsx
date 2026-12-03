@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import { WIND_CONTEXT_CONFIG } from '../config/windContext'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
+import type { InferredSessionStart } from '../utils/sessionStarts'
 import type { TwdReference } from '../utils/twdReference'
 import { formatTwdDegrees, type TwdPresentation } from '../utils/twdPresentation'
 import {
@@ -25,7 +26,7 @@ import {
 import type { WindSegment } from '../utils/windSegments'
 import { MINUS_SIGN, formatRounded } from '../utils/numberFormat'
 import { TwdDetail, TwdStepper } from './TwdControl'
-import WindSegmentsList, { countListedWindSegments, formatWindSegmentCount } from './WindSegmentsSection'
+import WindSegmentsList, { buildStartSegments, formatWindSegmentCount } from './WindSegmentsSection'
 
 type Role = 'primary' | 'comparison'
 
@@ -38,13 +39,13 @@ interface WindContextSectionProps {
   comparison?: WindContextResult
   primaryProgress?: WindProgress
   comparisonProgress?: WindProgress
-  /** P-referenced wind segments over P's full track (#192.3); the list is filter-only (#192.3.1). */
+  /** P-referenced wind segments over P's full track (#192.3); all are listed and counted (#280 D1, D2). */
   segments?: WindSegment[]
-  analysisWindow?: AnalysisWindowRange | null
+  /** The Viewer's merged Session Starts, listed as Start entries clipped to `availableRange` (#280 D5, D6). */
+  sessionStarts?: readonly Pick<InferredSessionStart, 'label' | 'time'>[]
   availableRange?: AnalysisWindowRange | null
-  onSegmentSelect?: (segment: WindSegment) => void
-  /** Same handler and side effects as the Analysis Window Reset. */
-  onWindowReset?: () => void
+  analysisWindow?: AnalysisWindowRange | null
+  onSegmentSelect?: (range: AnalysisWindowRange) => void
   /** Changing this (the Primary Activity) resets the segment filter to All. */
   filterResetKey?: string
   comparisonSegmentClassifications?: WindWindowClassification[]
@@ -177,10 +178,10 @@ export default function WindContextSection({
   primaryProgress,
   comparisonProgress,
   segments = [],
-  analysisWindow = null,
+  sessionStarts = [],
   availableRange = null,
+  analysisWindow = null,
   onSegmentSelect = () => undefined,
-  onWindowReset,
   filterResetKey = '',
   comparisonSegmentClassifications,
   onTwdStep,
@@ -214,6 +215,8 @@ export default function WindContextSection({
     ? calculateProgressDifference(primaryProgress, comparisonProgress)
     : null
   const roles: Role[] = comparison ? ['primary', 'comparison'] : ['primary']
+  // The summary equals the list's All count: wind segments plus Start entries (#280 D2, D8).
+  const segmentCount = segments.length + buildStartSegments(sessionStarts, availableRange).length
   const metricRows = buildWindMetricRows(
     primary.classification,
     { primary, comparison },
@@ -244,7 +247,7 @@ export default function WindContextSection({
       {!panel && <div className="maneuver-section__header">
         <p className="section-kicker" id="wind-context-title">Points of Sail</p>
         <span className="wind-section__summary" data-wind-context-summary>
-          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, countListedWindSegments(segments, analysisWindow))}
+          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, segmentCount)}
         </span>
         <button
           type="button"
@@ -262,13 +265,13 @@ export default function WindContextSection({
 
       <div id={contentId} hidden={!expanded}>
         {panel && <p className="wind-section__summary wind-section__summary--panel" data-wind-context-summary>
-          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, countListedWindSegments(segments, analysisWindow))}
+          {formatWindAnalysisSummary(displayDegrees, effectiveTwd.source, primary.classification, segmentCount)}
         </p>}
         <WindSegmentsList
           segments={segments}
-          analysisWindow={analysisWindow}
+          sessionStarts={sessionStarts}
           availableRange={availableRange}
-          onWindowReset={onWindowReset}
+          analysisWindow={analysisWindow}
           onSegmentSelect={onSegmentSelect}
           filterResetKey={filterResetKey}
           comparisonSegmentClassifications={comparisonSegmentClassifications}

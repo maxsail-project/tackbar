@@ -1,5 +1,10 @@
 import { TRACK_GAP_CONFIG } from './trackGaps'
 
+/** A Start entry of the Wind Segments (P) list begins this long before the gun (#280 D6). */
+export const START_SEGMENT_BEFORE_MS = 5 * 60_000
+/** A Start entry of the Wind Segments (P) list ends this long after the gun (#280 D6). */
+export const START_SEGMENT_AFTER_MS = 2 * 60_000
+
 /**
  * Provisional Viewer wind-relative context thresholds (Issue #192.1).
  * These are configurable presentation constants, not validated sailing standards.

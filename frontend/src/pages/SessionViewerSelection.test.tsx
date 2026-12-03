@@ -388,7 +388,7 @@ describe('Viewer TWD state', () => {
     expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true'])
     expect(container.querySelector('#analysis-start-panel')!.hasAttribute('hidden')).toBe(true)
     expect(container.querySelector('#analysis-points-panel')!.hasAttribute('hidden')).toBe(false)
-    expect(container.querySelector('#analysis-points-panel')!.firstElementChild?.textContent).toBe('1 segment · TWD 090° · Upwind')
+    expect(container.querySelector('#analysis-points-panel')!.firstElementChild?.textContent).toBe('2 segments · TWD 090° · Upwind')
     await click('#analysis-start-button')
     expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
     await click('#analysis-start-button')
@@ -440,7 +440,8 @@ describe('Viewer TWD state', () => {
     // #243: no disclosure; only the collapsed panel body itself hides the breakdown.
     expect([...body.querySelectorAll('button')].map((button) => button.textContent)).not.toContain('Sector breakdown')
     expect(body.querySelector('[aria-label="Sector breakdown"]')!.closest('[hidden]')).toBe(body)
-    expect(section()!.querySelector('[data-wind-context-summary]')!.textContent).toBe('1 segment · TWD 090° · Upwind')
+    // One wind segment plus the entry for the inferred Start (#280 D8).
+    expect(section()!.querySelector('[data-wind-context-summary]')!.textContent).toBe('2 segments · TWD 090° · Upwind')
     const reference = () => `${section()!.querySelector('[data-wind-twd-value]')!.textContent} · ${section()!.querySelector('[data-wind-twd-source]')!.textContent}`
     const primaryRow = () => `${section()!.querySelector('[data-wind-role="primary"]')!.textContent} ${section()!.querySelector('[data-wind-conclusion-title]')!.textContent}`
     const metricText = (key: string, role = 'primary') => section()!.querySelector(`[data-wind-metric="${key}"] [data-wind-metric-role="${role}"]`)?.textContent
@@ -500,10 +501,11 @@ describe('Viewer TWD state', () => {
   it.each(['original', 'temporary'] as const)('does not split or relabel P wind segments at an inferred Start on %s access', async (accessKind) => {
     await mountViewer(accessKind, windSession)
     // Inferred Start S1 at +5.25 s stays on the timeline but does not bound segments; all time is under 90 s.
+    // Its Start entry (#280 D7) is an additional row clipped to the 10 s track.
     expect(container.querySelector('[data-start="S1"]')).not.toBeNull()
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('.wind-context-section [data-wind-segment]')]
-    expect(rows.map((row) => row.dataset.windSegment)).toEqual(['unclassified'])
-    expect(rows[0].textContent).toBe('Unclassified10:00:00–10:00:1010s')
+    expect(rows.map((row) => row.dataset.windSegment)).toEqual(['start', 'unclassified'])
+    expect(rows.map((row) => row.textContent)).toEqual(['Startpartial10:00:00–10:00:1010s', 'Unclassified10:00:00–10:00:1010s'])
     expect(container.querySelector('.wind-context-section [data-wind-segment-comparison]')).toBeNull()
     expect(container.querySelector('.wind-context-section .wind-segments__table + .wind-context-table-wrap')).toBeNull()
   })
@@ -570,13 +572,13 @@ describe('Viewer TWD state', () => {
       await act(async () => rows()[1].querySelector('button')!.click())
       // Selection does not auto-expand the Wind section.
       expect(analysisExpanded()).toBe('false')
-      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toBe('1 segment · TWD 090° · Reaching')
-      // The window result TWD follows the new midpoint; segment bounds do not. Only segments
-      // overlapping the window are listed, so the selected segment is listed alone and highlighted.
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toBe('2 segments · TWD 090° · Reaching')
+      // The window result TWD follows the new midpoint; segment bounds do not. The list keeps
+      // every segment, with the selected one highlighted and neither neighbour partial.
       expect(section().querySelector('[data-wind-twd-value]')!.textContent).toBe('TWD090°')
-      expect(kinds()).toEqual(['reaching'])
-      expect(pressed()).toEqual(['true'])
-      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^1 segment · /)
+      expect(kinds()).toEqual(['upwind', 'reaching'])
+      expect(pressed()).toEqual(['false', 'true'])
+      expect(section().querySelector('.wind-segments__partial')).toBeNull()
       expect(playbackTime()).toBe(String(start + 201_000))
       expect(container.querySelector<HTMLSelectElement>('select[aria-label="My track"]')?.value).toBe('a')
       expect(container.querySelector<HTMLSelectElement>('select[aria-label="Playback speed test"]')?.value).toBe('5')
@@ -585,7 +587,7 @@ describe('Viewer TWD state', () => {
       await click('[data-twd-minus]')
       expect(section().querySelector('[data-wind-twd-value]')!.textContent).toBe('TWD085°')
       expect(section().querySelector('[data-wind-context-summary]')!.textContent).toBe('1 segment · TWD 085° Manual · Reaching')
-      // The whole-track Reaching segment extends beyond the window: listed as partial.
+      // The whole-track Reaching segment overlaps the window and extends beyond it: partial.
       expect(kinds()).toEqual(['reaching'])
       expect(rows()[0].dataset.windSegmentPartial).toBe('true')
       expect(rows()[0].querySelector('.wind-segments__partial')!.textContent).toBe('partial')
@@ -593,10 +595,10 @@ describe('Viewer TWD state', () => {
       expect(playbackTime()).toBe(String(start + 201_000))
       // Reset returns to per-sample modelled; the unchanged window matches its row again.
       await click('[data-twd-auto]')
-      expect(kinds()).toEqual(['reaching'])
-      expect(rows()[0].dataset.windSegmentPartial).toBeUndefined()
-      expect(pressed()).toEqual(['true'])
-      // Window Reset restores the full, unchanged list.
+      expect(kinds()).toEqual(['upwind', 'reaching'])
+      expect(section().querySelector('[data-wind-segment-partial]')).toBeNull()
+      expect(pressed()).toEqual(['false', 'true'])
+      // Window Reset restores the full window; the list is unchanged.
       await click('[data-reset-window]')
       expect(kinds()).toEqual(['upwind', 'reaching'])
       expect(rows().map((row) => row.querySelector('td:nth-child(2)')!.textContent)).toEqual(['10:00:00–10:03:21', '10:03:21–10:06:40'])
@@ -614,8 +616,8 @@ describe('Viewer TWD state', () => {
       expect(analysisExpanded()).toBe('true')
       await act(async () => rows()[0].querySelector('button')!.click())
       expect(analysisExpanded()).toBe('true')
-      expect(pressed()).toEqual(['true'])
-      expect(comparisonCells()).toEqual(['Upwind'])
+      expect(pressed()).toEqual(['true', 'false'])
+      expect(comparisonCells()).toEqual(['Upwind', 'Reaching'])
       expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')?.value).toBe('b')
       // The shared window now covers the Upwind segment for both Activities.
       expect(section().querySelector('[data-wind-role="primary"]')!.textContent).toBe('P100%0%0%')
@@ -623,7 +625,7 @@ describe('Viewer TWD state', () => {
       expect(section().querySelector('[data-wind-conclusion-title]')!.textContent).toBe('UPWIND')
     })
 
-    it('filters listed segments by type and resets the filter to All when Primary changes', async () => {
+    it('filters segments by type and resets the filter to All when Primary changes', async () => {
       await mountViewer('original', longWindSession)
       const option = (filter: string) => segmentsSection().querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
       expect(['all', 'upwind', 'reaching', 'downwind', 'unclassified'].map((filter) => option(filter).textContent))
@@ -634,37 +636,36 @@ describe('Viewer TWD state', () => {
       await act(async () => option('reaching').click())
       expect(option('reaching').getAttribute('aria-pressed')).toBe('true')
       expect(kinds()).toEqual(['reaching'])
-      // The header counts listed segments, independently of the filter.
+      // The header counts all of P's segments, independently of the filter.
       expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^2 segments · /)
       await choose('My track', 'b')
       expect(option('all').getAttribute('aria-pressed')).toBe('true')
       expect(kinds()).toEqual(['upwind', 'reaching'])
     })
 
-    it('replaces All with a section Reset that restores the full window and the All filter', async () => {
+    it('browses segments in one action each while the list and counts stay, with no section Reset', async () => {
       await mountViewer('original', longWindSession)
-      const first = () => segmentsSection().querySelector<HTMLButtonElement>('[data-wind-segment-filter="all"]')!
-      expect(first().textContent).toBe('All 2')
-      // Selecting a segment narrows the window and keeps the (All) filter: Reset replaces All.
-      await act(async () => rows()[1].querySelector('button')!.click())
-      expect(first().textContent).toBe('Reset')
-      expect(first().getAttribute('aria-label')).toBe('Reset wind segments and Analysis Window')
-      expect(kinds()).toEqual(['reaching'])
-      await click('[data-wind-segments-reset]')
-      expect(first().textContent).toBe('All 2')
-      expect(kinds()).toEqual(['upwind', 'reaching'])
-      // An active filter alone also shows Reset; Reset clears it to All.
-      await act(async () => segmentsSection().querySelector<HTMLButtonElement>('[data-wind-segment-filter="reaching"]')!.click())
-      expect(first().textContent).toBe('Reset')
-      expect(kinds()).toEqual(['reaching'])
-      await click('[data-wind-segments-reset]')
-      expect(first().textContent).toBe('All 2')
-      expect(kinds()).toEqual(['upwind', 'reaching'])
-      // A segment selection keeps the current filter.
-      await act(async () => segmentsSection().querySelector<HTMLButtonElement>('[data-wind-segment-filter="reaching"]')!.click())
+      const option = (filter: string) => segmentsSection().querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
+      const counts = () => ['all', 'upwind', 'reaching', 'downwind', 'unclassified'].map((filter) => option(filter).textContent)
+      const initialCounts = ['All 2', 'Up 1', 'Reach 1', 'Down 0', 'Other 0']
+      await act(async () => option('reaching').click())
       await act(async () => rows()[0].querySelector('button')!.click())
-      expect(segmentsSection().querySelector('[data-wind-segment-filter="reaching"]')!.getAttribute('aria-pressed')).toBe('true')
+      expect(option('reaching').getAttribute('aria-pressed')).toBe('true')
       expect(kinds()).toEqual(['reaching'])
+      expect(pressed()).toEqual(['true'])
+      expect(counts()).toEqual(initialCounts)
+      // The other type and its segment are directly reachable from the narrowed window.
+      await act(async () => option('upwind').click())
+      await act(async () => rows()[0].querySelector('button')!.click())
+      expect(pressed()).toEqual(['true'])
+      expect(section().querySelector('[data-wind-conclusion-title]')!.textContent).toBe('UPWIND')
+      await act(async () => option('all').click())
+      expect(kinds()).toEqual(['upwind', 'reaching'])
+      expect(pressed()).toEqual(['true', 'false'])
+      expect(counts()).toEqual(initialCounts)
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^2 segments · /)
+      expect(segmentsSection().querySelector('[data-wind-segments-reset]')).toBeNull()
+      expect(segmentsSection().querySelector('[aria-label="Reset wind segments and Analysis Window"]')).toBeNull()
     })
 
     it('resets the segment filter to All on external window changes but not on segment selection', async () => {
@@ -698,8 +699,34 @@ describe('Viewer TWD state', () => {
       ] })
       await mountViewer('original', longWindSession)
       expect(container.querySelector('[data-start="S1"]')).not.toBeNull()
-      expect(kinds()).toEqual(['upwind', 'reaching'])
-      expect(rows().map((row) => row.querySelector('td:nth-child(2)')!.textContent)).toEqual(['10:00:00–10:03:21', '10:03:21–10:06:40'])
+      expect(kinds()).toEqual(['start', 'upwind', 'reaching'])
+      expect(rows().slice(1).map((row) => row.querySelector('td:nth-child(2)')!.textContent)).toEqual(['10:00:00–10:03:21', '10:03:21–10:06:40'])
+    })
+
+    it.each(['original', 'temporary'] as const)('lists a Start entry that sets the Analysis Window around the gun on %s access', async (accessKind) => {
+      vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [
+        { activity_id: 'a', race_timer_events: [{ timestamp: new Date(start + 320_000).toISOString(), event_type: 3 }], line_positions: [] },
+      ] })
+      await mountViewer(accessKind, longWindSession)
+      await choose('Compare', 'b')
+      const option = (filter: string) => segmentsSection().querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
+      const summary = () => section().querySelector('[data-wind-context-summary]')!.textContent
+      expect(option('all').textContent).toBe('All 3')
+      expect(option('start').textContent).toBe('Start 1')
+      expect(summary()).toMatch(/^3 segments · /)
+      await act(async () => option('start').click())
+      expect(kinds()).toEqual(['start'])
+      // Gun at +320 s: from +20 s, clipped at the +400 s end of the track.
+      const cells = () => [...rows()[0].querySelectorAll('td')].map((cell) => cell.textContent)
+      expect(cells()).toEqual(['Startpartial', '10:00:20–10:06:40', '6m20s', '—'])
+      expect(pressed()).toEqual(['false'])
+      await act(async () => rows()[0].querySelector('button')!.click())
+      expect(pressed()).toEqual(['true'])
+      expect(playbackTime()).toBe(String(start + 20_000))
+      expect(option('start').getAttribute('aria-pressed')).toBe('true')
+      expect(summary()).toMatch(/^3 segments · /)
+      await choose('My track', 'c')
+      expect(option('all').getAttribute('aria-pressed')).toBe('true')
     })
   })
 

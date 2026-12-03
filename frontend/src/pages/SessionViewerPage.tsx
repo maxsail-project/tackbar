@@ -17,7 +17,6 @@ import {
 } from '../api/tackbarApi'
 import ActivitySelector from '../components/ActivitySelector'
 import AnalysisWindow, {
-  requestAnalysisWindowReset,
   type AnalysisWindowReplay,
 } from '../components/AnalysisWindow'
 import ComparisonTable from '../components/ComparisonTable'
@@ -1498,12 +1497,10 @@ export function SessionViewer({
           primaryProgress={primaryWindProgress}
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
           segments={windSegments}
-          analysisWindow={analysisWindow}
+          sessionStarts={sessionStarts}
           availableRange={availableRange}
-          onSegmentSelect={(segment) => commitAnalysisWindowRange({ start: segment.start, end: segment.end })}
-          onWindowReset={() => {
-            if (availableRange !== null) requestAnalysisWindowReset(availableRange, commitAnalysisWindowRange)
-          }}
+          analysisWindow={analysisWindow}
+          onSegmentSelect={(range) => commitAnalysisWindowRange({ start: range.start, end: range.end })}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
           comparisonSegmentClassifications={comparisonSegmentClassifications}
           onTwdStep={stepTwd}
