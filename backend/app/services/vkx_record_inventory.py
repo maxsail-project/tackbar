@@ -1,8 +1,10 @@
 """Read-only structural inventory of one archived VKX original."""
 
 import gzip
+from io import BytesIO
 from pathlib import Path
 
+from app.parsers.size_limits import decompress_vakaros_vkx_zip
 from app.parsers.vakaros_vkx import ROW_PAYLOAD_SIZES, VKX_1_4_REVISION
 
 
@@ -13,11 +15,15 @@ class VKXInventoryError(ValueError):
     """The original cannot be counted as one complete supported VKX file."""
 
 
-def count_vkx_rows(path: Path, *, compressed: bool) -> dict[int, int]:
+def count_vkx_rows(path: Path, *, compressed: bool, zipped: bool = False) -> dict[int, int]:
     counts: dict[int, int] = {}
     consumed = 0
-    opener = gzip.open if compressed else Path.open
-    with opener(path, "rb") as source:
+    if zipped:
+        source_context = BytesIO(decompress_vakaros_vkx_zip(path.read_bytes()))
+    else:
+        opener = gzip.open if compressed else Path.open
+        source_context = opener(path, "rb")
+    with source_context as source:
         while True:
             key_bytes = source.read(1)
             if not key_bytes:

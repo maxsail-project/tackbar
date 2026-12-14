@@ -1,4 +1,6 @@
 import gzip
+from io import BytesIO
+import zipfile
 
 import pytest
 
@@ -24,13 +26,19 @@ def test_inventory_counts_all_present_framed_rows_without_decoding_payloads(
     )
     plain = tmp_path / "synthetic.vkx"
     zipped = tmp_path / "synthetic.vkx.gz"
+    archive_path = tmp_path / "synthetic.vkx.zip"
     plain.write_bytes(raw)
     zipped.write_bytes(gzip.compress(raw))
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("synthetic.vkx", raw, compress_type=zipfile.ZIP_DEFLATED)
+    archive_path.write_bytes(output.getvalue())
 
     expected = {0xFF: 1, 0x02: 1, 0x01: 1, 0x04: 1, 0x05: 1,
                 0x06: 1, 0x08: 1, 0x0A: 1, 0x21: 1, 0xFE: 1}
     assert count_vkx_rows(plain, compressed=False) == expected
     assert count_vkx_rows(zipped, compressed=True) == expected
+    assert count_vkx_rows(archive_path, compressed=False, zipped=True) == expected
 
 
 @pytest.mark.parametrize("raw", [

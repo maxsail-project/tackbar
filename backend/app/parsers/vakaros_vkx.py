@@ -8,7 +8,8 @@ from typing import BinaryIO
 
 from app.models import Activity, LinePosition, RaceTimerEvent, ShiftAngleObservation
 from app.parsers.size_limits import (
-    ExpandedTrackTooLarge, InvalidTrackGzip, decompress_vakaros_gzip,
+    ExpandedTrackTooLarge, InvalidTrackGzip, InvalidTrackZip,
+    decompress_vakaros_gzip, decompress_vakaros_vkx_zip,
 )
 from app.parsers.vakaros import (
     VAKAROS_VKX_SUFFIXES,
@@ -61,7 +62,14 @@ def parse_vakaros_vkx(
     original_filename: str | None = None,
 ) -> Activity:
     data, filename = _read_source(source, original_filename)
-    if filename.lower().endswith(".vkx.gz"):
+    if filename.lower().endswith(".vkx.zip"):
+        try:
+            data = decompress_vakaros_vkx_zip(data)
+        except ExpandedTrackTooLarge as error:
+            raise VKXParseError("Vakaros VKX.ZIP exceeds 160 MiB") from error
+        except InvalidTrackZip as error:
+            raise VKXParseError("Vakaros VKX.ZIP data is not a valid archive") from error
+    elif filename.lower().endswith(".vkx.gz"):
         try:
             data = decompress_vakaros_gzip(data)
         except ExpandedTrackTooLarge as error:
@@ -70,7 +78,7 @@ def parse_vakaros_vkx(
             raise VKXParseError("Vakaros VKX.GZ data is not valid gzip") from error
     elif not filename.lower().endswith(".vkx"):
         raise VKXParseError(
-            "Vakaros VKX input filename must end with .vkx or .vkx.gz"
+            "Vakaros VKX input filename must end with .vkx, .vkx.gz or .vkx.zip"
         )
 
     samples, race_timer_events, line_positions, shift_angle_observations = _parse_rows(data)

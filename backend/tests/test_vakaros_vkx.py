@@ -1,6 +1,9 @@
 import gzip
+from io import BytesIO
 import math
 import struct
+import zipfile
+import zlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -12,6 +15,13 @@ from app.parsers.vakaros_vkx import (
     VKXParseError,
     parse_vakaros_vkx,
 )
+
+
+def _zip_vkx(data: bytes, name: str = "Atlas.vkx", *, compression: int = zipfile.ZIP_DEFLATED) -> bytes:
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr(name, data, compress_type=compression)
+    return output.getvalue()
 
 
 def _row(key: int, payload: bytes | None = None) -> bytes:
@@ -606,7 +616,7 @@ def test_invalid_navigation_telemetry_is_rejected(
 
 @pytest.mark.parametrize(
     "filename",
-    ["Atlas.vkx", "Atlas.VKX", "Atlas.vkx.gz", "Atlas.VKX.GZ"],
+    ["Atlas.vkx", "Atlas.VKX", "Atlas.vkx.gz", "Atlas.VKX.GZ", "Atlas.vkx.zip", "Atlas.VKX.ZIP"],
 )
 def test_vkx_and_gzip_suffixes_parse_equivalently(filename: str) -> None:
     raw = _vkx(
@@ -615,7 +625,8 @@ def test_vkx_and_gzip_suffixes_parse_equivalently(filename: str) -> None:
         _shift_angle(1_938_854_096_789, 255, 254, 359.5, 7.25),
         _position(),
     )
-    source = gzip.compress(raw) if filename.lower().endswith(".gz") else raw
+    source = (_zip_vkx(raw) if filename.lower().endswith(".zip") else
+              gzip.compress(raw) if filename.lower().endswith(".gz") else raw)
 
     activity = parse_vakaros_vkx(source, original_filename=filename)
 
@@ -627,6 +638,103 @@ def test_vkx_and_gzip_suffixes_parse_equivalently(filename: str) -> None:
     assert activity.race_timer_events == plain.race_timer_events
     assert activity.line_positions == plain.line_positions
     assert activity.shift_angle_observations == plain.shift_angle_observations
+    assert activity.device_name == plain.device_name
+
+
+@pytest.mark.parametrize("name", ["../Atlas.vkx", "folder/Atlas.vkx", "Atlas.vkx.gz", "Atlas.zip", "C:Atlas.vkx"])
+def test_vkx_zip_rejects_unsafe_or_unsupported_member(name: str) -> None:
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(_zip_vkx(_vkx(_position()), name), original_filename="Atlas.vkx.zip")
+
+
+def test_vkx_zip_rejects_multiple_members_and_corruption() -> None:
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("Atlas.vkx", _vkx(_position()))
+        archive.writestr("other.vkx", _vkx(_position()))
+    for data in (output.getvalue(), b"not zip", _zip_vkx(_vkx(_position()))[:-16]):
+        with pytest.raises(VKXParseError, match="not a valid archive"):
+            parse_vakaros_vkx(data, original_filename="Atlas.vkx.zip")
+
+
+def test_vkx_zip_rejects_stored_member() -> None:
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(_zip_vkx(_vkx(_position()), compression=zipfile.ZIP_STORED), original_filename="Atlas.vkx.zip")
+
+
+def test_vkx_zip_rejects_symlink_and_corrupt_member() -> None:
+    raw = _vkx(_position())
+    output = BytesIO()
+    member = zipfile.ZipInfo("Atlas.vkx")
+    member.external_attr = 0o120777 << 16
+    member.compress_type = zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr(member, raw)
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(output.getvalue(), original_filename="Atlas.vkx.zip")
+
+    corrupt = bytearray(_zip_vkx(raw))
+    offset = 30 + len("Atlas.vkx")
+    corrupt[offset] ^= 0x40
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(bytes(corrupt), original_filename="Atlas.vkx.zip")
+
+
+def test_vkx_zip_rejects_encrypted_flag() -> None:
+    archive = bytearray(_zip_vkx(_vkx(_position())))
+    central = archive.index(b"PK\x01\x02")
+    archive[6] |= 1
+    archive[central + 8] |= 1
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(bytes(archive), original_filename="Atlas.vkx.zip")
+
+
+@pytest.mark.parametrize("local_offset,value", [
+    (6, 1),  # Local header alone claims encryption.
+    (8, zipfile.ZIP_STORED),  # Local method disagrees with central DEFLATE.
+])
+def test_vkx_zip_rejects_local_central_header_mismatch(local_offset: int, value: int) -> None:
+    archive = bytearray(_zip_vkx(_vkx(_position())))
+    struct.pack_into("<H", archive, local_offset, value)
+    with pytest.raises(VKXParseError, match="not a valid archive"):
+        parse_vakaros_vkx(bytes(archive), original_filename="Atlas.vkx.zip")
+
+
+def test_vkx_zip_enforces_actual_expansion_and_received_limits(monkeypatch) -> None:
+    from app.parsers import size_limits
+
+    raw = _vkx(_position())
+    monkeypatch.setattr(size_limits, "MAX_EXPANDED_BYTES", len(raw))
+    assert size_limits.decompress_vakaros_vkx_zip(_zip_vkx(raw)) == raw
+    with pytest.raises(size_limits.ExpandedTrackTooLarge):
+        size_limits.decompress_vakaros_vkx_zip(_zip_vkx(raw + b"x"))
+    compressed = _zip_vkx(raw)
+    monkeypatch.setattr(size_limits, "MAX_ATTACHMENT_BYTES", len(compressed))
+    assert size_limits.decompress_vakaros_vkx_zip(compressed) == raw
+    with pytest.raises(size_limits.TrackAttachmentTooLarge):
+        size_limits.decompress_vakaros_vkx_zip(compressed + b"x")
+
+
+def test_vkx_zip_rejects_output_hidden_after_declared_size(monkeypatch) -> None:
+    from app.parsers import size_limits
+
+    prefix = _vkx(_position())
+    actual = prefix + b"x" * 100_000
+    archive = bytearray(_zip_vkx(actual))
+    central = archive.index(b"PK\x01\x02")
+    prefix_crc = zlib.crc32(prefix)
+    # Both headers claim the valid VKX prefix, though DEFLATE contains more output.
+    struct.pack_into("<I", archive, 14, prefix_crc)
+    struct.pack_into("<I", archive, 22, len(prefix))
+    struct.pack_into("<I", archive, central + 16, prefix_crc)
+    struct.pack_into("<I", archive, central + 24, len(prefix))
+    monkeypatch.setattr(size_limits, "MAX_EXPANDED_BYTES", len(prefix))
+
+    with pytest.raises(size_limits.ExpandedTrackTooLarge):
+        size_limits.decompress_vakaros_vkx_zip(bytes(archive))
+    monkeypatch.setattr(size_limits, "MAX_EXPANDED_BYTES", len(actual))
+    with pytest.raises(size_limits.InvalidTrackZip):
+        size_limits.decompress_vakaros_vkx_zip(bytes(archive))
 
 
 def test_corrupt_gzip_is_rejected_cleanly() -> None:

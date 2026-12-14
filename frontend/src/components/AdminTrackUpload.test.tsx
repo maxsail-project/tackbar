@@ -88,7 +88,7 @@ describe('Admin single-track intake', () => {
     expect(markup).toContain('disabled="">Upload track')
   })
 
-  it.each(['pilot.gpx', 'pilot.CSV', 'pilot.CSV.GZ', 'pilot.vkx', 'pilot.VKX.GZ'])('allows supported suffix %s', (name) => {
+  it.each(['pilot.gpx', 'pilot.CSV', 'pilot.CSV.GZ', 'pilot.vkx', 'pilot.VKX.GZ', 'pilot.VKX.ZIP'])('allows supported suffix %s', (name) => {
     expect(trackUploadValidation(new File(['content'], name), 'ACTIVE', sailors)).toBeNull()
   })
 

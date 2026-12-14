@@ -1,6 +1,8 @@
 import gzip
+from io import BytesIO
 import hashlib
 import json
+import zipfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -702,6 +704,38 @@ def test_vkx_uses_existing_activity_track_session_and_raw_dedup_pipeline(
     assert len(activities.all()) == 1
     assert len(sessions.all()) == 1
     assert len(history.records()) == 2
+
+
+def test_vkx_zip_preserves_received_identity_and_reprocesses(
+    temporary_json_file: Callable[[str, object], Path],
+    vakaros_vkx_shift_angle_bytes: bytes,
+) -> None:
+    sailors, boats, activities, sessions, history = _repositories(temporary_json_file)
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("Atlas.vkx", vakaros_vkx_shift_angle_bytes, compress_type=zipfile.ZIP_DEFLATED)
+    content = output.getvalue()
+    first = process_provider_email(
+        "ovh", _email(content, provider_message_id="zip-1", filename="Atlas.vkx.zip"),
+        sailors, boats, activities, sessions, history,
+    )
+    second = process_provider_email(
+        "ovh", _email(content, provider_message_id="zip-2", filename="Atlas.vkx.zip"),
+        sailors, boats, activities, sessions, history,
+    )
+    assert first is not None and second is not None
+    assert first.activity_created and not second.activity_created
+    assert second.activity.id == first.activity.id
+    assert first.activity.device_name == "Atlas"
+    assert first.activity.original_filename == "Atlas.vkx.zip"
+    assert first.activity.attachment_sha256 == hashlib.sha256(content).hexdigest()
+    assert len(first.activity.shift_angle_observations) == 3
+    record = history.find_provider_message("ovh", "zip-1")
+    assert (activities.path.parent / record["original_file"]).read_bytes() == content
+    updated = reprocess_ingestion(record["id"], sailors, boats, activities, sessions, history)
+    assert updated["status"] == "processed"
+    assert updated["activity_id"] == first.activity.id
+    assert len(activities.all()) == 1
 
 
 def test_vkx_email_reprocess_replaces_legacy_observations_without_changing_context(

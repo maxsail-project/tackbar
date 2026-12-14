@@ -2,6 +2,8 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import gzip
+from io import BytesIO
+import zipfile
 import json
 import multiprocessing
 import os
@@ -235,7 +237,7 @@ def test_exact_16_mib_plain_gpx_is_accepted_and_preserved(runtime, worker, gate)
     assert terminal(runtime, accepted["id"])["status"] == "processed"
 
 
-@pytest.mark.parametrize("filename", ["track.gpx.gz", "track.zip", "track.fit", "track.gpx"])
+@pytest.mark.parametrize("filename", ["track.gpx.gz", "track.zip", "track.vkx.zip", "track.fit", "track.gpx"])
 def test_unsupported_or_corrupt_accepted_size_file_is_inspectable_failed_original(runtime, worker, filename):
     status, accepted, _ = http(sailor_id=runtime.sailor.id, filename=filename, body=b"invalid private content")
     assert status == 202
@@ -265,14 +267,20 @@ def test_admin_api_exposes_controlled_gpx_error_on_upload_and_reprocess(runtime,
     assert (runtime.root / record["original_file"]).read_bytes() == content
 
 
-@pytest.mark.parametrize("filename", ["track.csv", "track.CSV.GZ", "track.GPX", "track.vkx", "track.VKX.GZ"])
+@pytest.mark.parametrize("filename", ["track.csv", "track.CSV.GZ", "track.GPX", "track.vkx", "track.VKX.GZ", "track.VKX.ZIP"])
 def test_all_delivered_formats_fit_available_fixture_boundary_and_process(runtime, worker, filename, vakaros_vkx_bytes):
     if ".csv" in filename.lower():
         content = (Path(__file__).parent / "fixtures" / "vakaros-demo.csv.gz").read_bytes()
         if not filename.lower().endswith(".gz"):
             content = gzip.decompress(content)
     elif ".vkx" in filename.lower():
-        content = gzip.compress(vakaros_vkx_bytes) if filename.lower().endswith(".gz") else vakaros_vkx_bytes
+        if filename.lower().endswith(".zip"):
+            output = BytesIO()
+            with zipfile.ZipFile(output, "w") as archive:
+                archive.writestr("track.vkx", vakaros_vkx_bytes, compress_type=zipfile.ZIP_DEFLATED)
+            content = output.getvalue()
+        else:
+            content = gzip.compress(vakaros_vkx_bytes) if filename.lower().endswith(".gz") else vakaros_vkx_bytes
     else:
         content = gpx_bytes()
     assert len(content) < MAX_UPLOAD_BYTES
@@ -280,6 +288,21 @@ def test_all_delivered_formats_fit_available_fixture_boundary_and_process(runtim
     assert code == 202
     assert terminal(runtime, accepted["id"])["status"] == "processed"
     assert runtime.sent == []
+
+
+def test_vkx_zip_upload_preserves_original_and_reprocesses(runtime, worker, vakaros_vkx_bytes):
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("track.vkx", vakaros_vkx_bytes, compress_type=zipfile.ZIP_DEFLATED)
+    content = output.getvalue()
+    code, accepted, _ = http(sailor_id=runtime.sailor.id, filename="track.vkx.zip", body=content)
+    assert code == 202
+    record = terminal(runtime, accepted["id"])
+    assert record["status"] == "processed"
+    assert (runtime.root / record["original_file"]).read_bytes() == content
+    code, repeated, _ = http("POST", f"/api/admin/ingestions/{record['id']}/reprocess")
+    assert code == 200 and repeated["status"] == "processed"
+    assert repeated["activity_id"] == record["activity_id"]
 
 
 def test_worker_activation_failure_retains_failed_inspectable_operation(runtime, worker, monkeypatch):

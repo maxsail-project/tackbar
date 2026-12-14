@@ -111,7 +111,7 @@ def test_ovh_extracts_one_message_using_read_only_uid_fetch(monkeypatch):
     assert email.received_at.astimezone(timezone.utc).isoformat() == "2026-09-12T07:30:00+00:00"
 
 
-@pytest.mark.parametrize("filename", ["track.csv", "track.csv.gz", "track.vkx", "track.vkx.gz", "track.gpx"])
+@pytest.mark.parametrize("filename", ["track.csv", "track.csv.gz", "track.vkx", "track.vkx.gz", "track.vkx.zip", "track.gpx"])
 def test_ovh_received_attachment_boundary(monkeypatch, filename):
     monkeypatch.setattr("app.email_providers.ovh.MAX_ATTACHMENT_BYTES", 5)
     adapter, _, _ = _adapter(monkeypatch, {
@@ -275,7 +275,7 @@ def test_ovh_uidvalidity_mismatch_fails_before_search(monkeypatch):
     assert not any(call[:2] == ("uid", "SEARCH") for call in fake.calls)
 
 
-@pytest.mark.parametrize("filename", ["Atlas.vkx", "Atlas.VKX.GZ"])
+@pytest.mark.parametrize("filename", ["Atlas.vkx", "Atlas.VKX.GZ", "Atlas.VKX.ZIP"])
 def test_ovh_recognizes_vkx_attachments(monkeypatch, filename):
     content = b"synthetic VKX acquisition bytes"
     adapter, _, _ = _adapter(

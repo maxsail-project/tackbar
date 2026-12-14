@@ -1,4 +1,6 @@
 import gzip
+from io import BytesIO
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -134,17 +136,19 @@ def test_rejects_corrupted_attachment() -> None:
 
 @pytest.mark.parametrize(
     "filename",
-    ["Atlas.vkx", "Atlas.VKX", "Atlas.vkx.gz", "Atlas.VKX.GZ"],
+    ["Atlas.vkx", "Atlas.VKX", "Atlas.vkx.gz", "Atlas.VKX.GZ", "Atlas.vkx.zip", "Atlas.VKX.ZIP"],
 )
 def test_processes_supported_vkx_attachments_by_filename(
     filename: str,
     vakaros_vkx_bytes: bytes,
 ) -> None:
-    content = (
-        gzip.compress(vakaros_vkx_bytes)
-        if filename.lower().endswith(".gz")
-        else vakaros_vkx_bytes
-    )
+    if filename.lower().endswith(".zip"):
+        output = BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("Atlas.vkx", vakaros_vkx_bytes, compress_type=zipfile.ZIP_DEFLATED)
+        content = output.getvalue()
+    else:
+        content = gzip.compress(vakaros_vkx_bytes) if filename.lower().endswith(".gz") else vakaros_vkx_bytes
     email = InboundEmail(
         sender_email="sailor-a@example.com",
         subject="Informational sailing note.csv",

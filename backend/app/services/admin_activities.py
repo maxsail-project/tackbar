@@ -223,7 +223,7 @@ class AdminActivityReader:
         technical_track: AdminActivityTechnicalTrackResponse | None,
     ) -> AdminVkxRecordSummaryResponse | None:
         filename = activity.original_filename.lower()
-        if activity.source != "vakaros" or not filename.endswith((".vkx", ".vkx.gz")):
+        if activity.source != "vakaros" or not filename.endswith((".vkx", ".vkx.gz", ".vkx.zip")):
             return None
 
         counts = None
@@ -233,7 +233,7 @@ class AdminActivityReader:
             if not path.exists():
                 source_state = "missing"
             elif path.is_file():
-                counts = count_vkx_rows(path, compressed=filename.endswith(".gz"))
+                counts = count_vkx_rows(path, compressed=filename.endswith(".gz"), zipped=filename.endswith(".zip"))
                 source_state = "available"
         except (OSError, EOFError, ValueError, VKXInventoryError):
             pass

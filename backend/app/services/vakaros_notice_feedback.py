@@ -24,6 +24,7 @@ CSV_ERRORS = {
 }
 VKX_ERRORS = {
     "Vakaros VKX.GZ exceeds 160 MiB": "file_too_large",
+    "Vakaros VKX.ZIP exceeds 160 MiB": "file_too_large",
     "Vakaros VKX contains invalid latitude": "vakaros_gps",
     "Vakaros VKX contains invalid longitude": "vakaros_gps",
     "Vakaros VKX contains invalid timestamp": "vakaros_gps",

@@ -6,7 +6,7 @@ from app.models import Activity
 
 
 VAKAROS_CSV_SUFFIXES = (".csv.gz", ".csv")
-VAKAROS_VKX_SUFFIXES = (".vkx.gz", ".vkx")
+VAKAROS_VKX_SUFFIXES = (".vkx.zip", ".vkx.gz", ".vkx")
 VAKAROS_ATTACHMENT_SUFFIXES = (
     *VAKAROS_CSV_SUFFIXES,
     *VAKAROS_VKX_SUFFIXES,
@@ -37,7 +37,7 @@ def parse_vakaros_attachment(
 
         return parse_vakaros_vkx(source, original_filename=filename)
     raise ValueError(
-        "Vakaros input filename must end with .csv, .csv.gz, .vkx or .vkx.gz"
+        "Vakaros input filename must end with .csv, .csv.gz, .vkx, .vkx.gz or .vkx.zip"
     )
 
 

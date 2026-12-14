@@ -32,6 +32,11 @@ def vkx_feedback(content: bytes, filename: str = "track.vkx") -> dict | None:
     return classify_vakaros_vkx_error(rejected.value)
 
 
+def test_vkx_zip_size_and_invalid_archive_feedback_are_safe():
+    assert classify_vakaros_vkx_error(VKXParseError("Vakaros VKX.ZIP exceeds 160 MiB")) == {"category": "file_too_large"}
+    assert vkx_feedback(b"not a zip", "track.vkx.zip") is None
+
+
 def test_required_column_allowlist_matches_parser():
     assert SAFE_REQUIRED_COLUMNS == REQUIRED_COLUMNS
     assert safe_feedback({"category": "file_too_large"}) == {"category": "file_too_large"}

@@ -3,13 +3,13 @@ import { AdminApiError, uploadAdminTrack } from '../api/adminApi'
 import type { AdminIngestion, AdminSailor } from '../types/admin'
 
 export const MAX_TRACK_UPLOAD_BYTES = 16 * 1024 * 1024
-export const TRACK_FILE_ACCEPT = '.gpx,.csv,.csv.gz,.vkx,.vkx.gz'
+export const TRACK_FILE_ACCEPT = '.gpx,.csv,.csv.gz,.vkx,.vkx.gz,.vkx.zip'
 
 export function trackUploadValidation(file: File | null, sailorId: string, sailors: AdminSailor[]) {
   if (!sailorId || !sailors.some((sailor) => sailor.id === sailorId && sailor.consent_status === 'ACTIVE')) return 'Select an existing ACTIVE Sailor.'
   if (!file) return 'Choose one track file.'
   if (file.size > MAX_TRACK_UPLOAD_BYTES) return 'The file exceeds the 16 MiB limit.'
-  if (!/\.(gpx|csv|csv\.gz|vkx|vkx\.gz)$/i.test(file.name)) return 'Unsupported format. Choose .gpx, .csv, .csv.gz, .vkx or .vkx.gz. Compressed GPX and ZIP are not supported.'
+  if (!/\.(gpx|csv|csv\.gz|vkx|vkx\.gz|vkx\.zip)$/i.test(file.name)) return 'Unsupported format. Choose .gpx, .csv, .csv.gz, .vkx, .vkx.gz or .vkx.zip. Other ZIP formats are not supported.'
   if (file.size === 0) return 'The file is empty. Choose a track file.'
   return null
 }
@@ -62,7 +62,7 @@ export function UploadTrackForm({ sailors, sailorId, file, uploading, error, inp
   const eligible = sailors.filter((sailor) => sailor.consent_status === 'ACTIVE')
   return <form className="admin-upload" aria-label="Upload track" onSubmit={onSubmit}>
     <h2>Upload track</h2>
-    <p className="admin-meta">One file, up to 16 MiB: .gpx, .csv, .csv.gz, .vkx or .vkx.gz. Uses the Sailor’s default Boat. No automatic emails are sent.</p>
+    <p className="admin-meta">One file, up to 16 MiB: .gpx, .csv, .csv.gz, .vkx, .vkx.gz or .vkx.zip. Uses the Sailor’s default Boat. No automatic emails are sent.</p>
     <div className="admin-upload__fields">
       <label>Sailor (ACTIVE only)<select required value={sailorId} disabled={uploading || eligible.length === 0} onChange={(event) => onSailorChange(event.target.value)}><option value="">Select a Sailor</option>{eligible.map((sailor) => <option key={sailor.id} value={sailor.id}>{sailor.name ? `${sailor.name} · ${sailor.email}` : sailor.email}</option>)}</select></label>
       <label>Track file<input key={inputKey} required type="file" accept={TRACK_FILE_ACCEPT} disabled={uploading} onChange={(event) => onFileChange(event.target.files?.[0] ?? null)} /></label>
