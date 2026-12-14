@@ -67,10 +67,14 @@ interface AnalysisWindowProps {
   analysisWindow: AnalysisWindowRange | null
   primarySamples: TrackSample[]
   comparisonSamples?: TrackSample[]
+  /** Already authorized, non-P/C contextual Activities in the displayed window. */
+  fleetSogActivities?: { id: string, visibleSamples: TrackSample[] }[]
   maneuvers?: DisplayManeuver[]
   sessionStarts?: InferredSessionStart[]
   /** Original gun time only while an explicit Start context is active (#284.2). */
   startGunTime?: number | null
+  /** Retain the Fleet preference while a selected Start awaits range reconciliation. */
+  fleetContextSelected?: boolean
   /** Ephemeral race shortcuts for the header Race control (#220). */
   sessionRaces?: InferredSessionRace[]
   hasComparison?: boolean
@@ -527,9 +531,11 @@ export default function AnalysisWindow({
   analysisWindow,
   primarySamples,
   comparisonSamples = [],
+  fleetSogActivities,
   maneuvers = [],
   sessionStarts = [],
   startGunTime = null,
+  fleetContextSelected = startGunTime !== null,
   sessionRaces = [],
   hasComparison,
   primaryMetrics = null,
@@ -548,6 +554,7 @@ export default function AnalysisWindow({
   onRaceStartSelect = () => undefined,
 }: AnalysisWindowProps) {
   const [pointerSelection, setPointerSelection] = useState<TemporalPointerSelection | null>(null)
+  const [fleetEnabled, setFleetEnabled] = useState(false)
   const timelineRef = useRef<HTMLDivElement>(null)
   const [timelineWidth, setTimelineWidth] = useState(0)
   const pointerSelectionRef = useRef<TemporalPointerSelection | null>(null)
@@ -571,6 +578,10 @@ export default function AnalysisWindow({
     if (selectedRace !== null && activeRaceLabel === null) setSelectedRace(null)
   }, [activeRaceLabel, selectedRace])
   const displayRange = analysisWindow
+  const showFleetSog = fleetEnabled && startGunTime !== null
+  useEffect(() => {
+    if (!fleetContextSelected) setFleetEnabled(false)
+  }, [fleetContextSelected])
   const primaryPoints = useMemo(
     () => displayRange === null ? [] : reduceSogTimelinePoints(
       prepareSogTimelinePoints(primarySamples, displayRange),
@@ -585,10 +596,20 @@ export default function AnalysisWindow({
     ),
     [comparisonSamples, displayRange],
   )
+  const fleetPoints = useMemo(
+    () => !showFleetSog || displayRange === null ? [] : (fleetSogActivities ?? []).flatMap((activity) => {
+      const prepared = prepareSogTimelinePoints(activity.visibleSamples, displayRange)
+      return prepared.some((point) => point.sog !== null)
+        ? [{ id: activity.id, points: reduceSogTimelinePoints(prepared, TIMELINE_POINT_BUDGET) }]
+        : []
+    }),
+    [displayRange, fleetSogActivities, showFleetSog],
+  )
   const maximumSog = Math.max(
     1,
     ...primaryPoints.map((point) => point.sog ?? 0),
     ...comparisonPoints.map((point) => point.sog ?? 0),
+    ...fleetPoints.flatMap(({ points }) => points.map((point) => point.sog ?? 0)),
   )
 
   useEffect(() => {
@@ -770,12 +791,19 @@ export default function AnalysisWindow({
 
   return (
     <section className="content-section analysis-window" aria-labelledby="analysis-window-title">
-      <div className={`section-heading${raceOptions.length > 0 ? ' analysis-window__heading--race' : ''}`}>
+      <div className={`section-heading${raceOptions.length > 0 ? ' analysis-window__heading--race' : ''}${startGunTime !== null ? ' analysis-window__heading--fleet' : ''}`}>
         <div className="analysis-window__heading-copy">
           <p className="section-kicker" id="analysis-window-title">Analysis window</p>
           <span className="section-description">Drag SOG to select interval</span>
         </div>
         <div className="analysis-window__header-actions">
+          {startGunTime !== null && (
+            <button type="button" className="analysis-window__fleet-toggle"
+              aria-label="Show Fleet SOG curves" aria-pressed={showFleetSog}
+              onClick={() => setFleetEnabled((current) => !current)}>
+              Fleet
+            </button>
+          )}
           <AnalysisWindowRaceSelect
             options={raceOptions}
             selectedLabel={activeRaceLabel}
@@ -841,6 +869,10 @@ export default function AnalysisWindow({
             <AnalysisWindowGapBands activityRole="primary" gaps={primaryGaps} analysisWindow={analysisWindow} />
             <AnalysisWindowGapBands activityRole="comparison" gaps={visibleComparisonGaps} analysisWindow={analysisWindow} />
             <svg viewBox={`0 0 1000 ${timelineHeight}`} preserveAspectRatio="none" aria-hidden="true">
+              {fleetPoints.map(({ id, points }) => {
+                const path = buildSogTimelinePath(points, analysisWindow, maximumSog, plotBand)
+                return path ? <path key={id} className="analysis-window__fleet-sog-line" data-fleet-sog-activity={id} d={path} /> : null
+              })}
               {centralPrimaryPath && <path className="analysis-window__sog-line" d={centralPrimaryPath} style={{ stroke: ACTIVITY_COLORS.primary }} />}
               {comparisonPath && <path className="analysis-window__sog-line" d={comparisonPath} style={{ stroke: ACTIVITY_COLORS.comparison }} />}
             </svg>

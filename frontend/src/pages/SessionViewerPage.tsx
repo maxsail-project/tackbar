@@ -1449,11 +1449,13 @@ export function SessionViewer({
         analysisWindow={analysisWindow}
         primarySamples={primaryAvailableSamples}
         comparisonSamples={comparisonAvailableSamples}
+        fleetSogActivities={contextualWindowActivities}
         primaryGaps={primaryTrackGaps}
         comparisonGaps={comparisonTrackGaps}
         maneuvers={timelineManeuvers}
         sessionStarts={canReplay && availableRange !== null ? sessionStarts : []}
         startGunTime={activeStart?.time ?? null}
+        fleetContextSelected={selectedStart !== null}
         onSessionStartSelect={selectSessionStart}
         onRaceStartSelect={selectSessionStart}
         sessionRaces={sessionRaces}

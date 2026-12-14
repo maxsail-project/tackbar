@@ -1536,6 +1536,15 @@ input:focus-visible {
   vector-effect: non-scaling-stroke;
 }
 
+.analysis-window__fleet-sog-line {
+  fill: none;
+  stroke: #8a969a;
+  stroke-width: 1.25;
+  stroke-opacity: 0.55;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 .analysis-window__playback-cursor {
   position: absolute;
   top: 0;
@@ -1583,6 +1592,28 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+.analysis-window__fleet-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 7px;
+  border: 1px solid #c8d7da;
+  border-radius: 7px;
+  color: #31515a;
+  background: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.analysis-window__fleet-toggle[aria-pressed="true"] { background: #e0f1f3; border-color: #72a5ae; }
+.analysis-window__fleet-toggle:focus-visible { outline: 2px solid #126f81; outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .analysis-window__heading--fleet { flex-wrap: wrap; }
+  .analysis-window__heading--fleet .analysis-window__header-actions { width: 100%; justify-content: flex-end; }
 }
 
 .analysis-window__heading-copy { min-width: 0; line-height: 1.35; }

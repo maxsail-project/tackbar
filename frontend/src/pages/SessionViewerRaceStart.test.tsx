@@ -137,11 +137,11 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-async function mountViewer(accessKind: 'original' | 'temporary' = 'original') {
+async function mountViewer(accessKind: 'original' | 'temporary' = 'original', visibleSession = session) {
   const access = accessKind === 'original'
     ? { kind: 'original' as const, token: 'test' }
     : { kind: 'temporary' as const, token: 'test', expiresAt: new Date(Date.now() + 60_000).toISOString() }
-  await act(async () => root.render(<SessionViewer access={access} session={session} />))
+  await act(async () => root.render(<SessionViewer access={access} session={visibleSession} />))
   await choose('My track', 'a')
   await choose('Compare', '')
 }
@@ -160,6 +160,41 @@ const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-w
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
 
 describe('Race selection positions the replay at the race Start (#239)', () => {
+  it('adds only contextual SOG after Fleet activation and reconciles Comparison without moving replay', async () => {
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId,
+      samples: Array.from({ length: 901 }, (_, second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second),
+        dist: 0, sog: activityId === 'c' ? 12 : 5, cog: 90, hdg: 90, heel: null, trim: null,
+      })),
+    }))
+    await mountViewer('original', { ...session, activities: [
+      ...session.activities, { ...session.activities[0], id: 'c', sailor: { name: 'C', display_label: 'c@' } },
+    ] })
+    await choose('Compare', 'b')
+    expect(container.querySelector('.analysis-window__fleet-toggle')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    const playback = map.playbackTime
+    map.easeTo.mockClear()
+    const toggle = container.querySelector<HTMLButtonElement>('.analysis-window__fleet-toggle')!
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('[data-fleet-sog-activity]')).toBeNull()
+    const fetches = vi.mocked(api.getActivityTrackForAccess).mock.calls.length
+    await act(async () => toggle.click())
+    expect(container.querySelector('[data-fleet-sog-activity="c"]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-fleet-sog-activity]')).toHaveLength(1)
+    expect(map.playbackTime).toBe(playback)
+    expect(map.easeTo).not.toHaveBeenCalled()
+    expect(vi.mocked(api.getActivityTrackForAccess).mock.calls.length).toBe(fetches)
+    await choose('Compare', 'c')
+    expect(container.querySelector('[data-fleet-sog-activity="b"]')).not.toBeNull()
+    expect(container.querySelector('[data-fleet-sog-activity="c"]')).toBeNull()
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(14)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.analysis-window__fleet-toggle')).toBeNull()
+    expect(container.querySelector('[data-fleet-sog-activity]')).toBeNull()
+  })
+
   it('shares explicit Start graduation across Track Analysis metrics, panel changes and Reset', async () => {
     await mountViewer()
     const metric = async (label: string) => {

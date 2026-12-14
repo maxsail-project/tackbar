@@ -86,9 +86,10 @@ vi.mock('../components/ManeuverEventTable', () => ({
 }))
 vi.mock('../components/AnalysisWindow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AnalysisWindow')>()),
-  default: ({ maneuvers, sessionStarts, sessionRaces = [], analysisWindow, availableRange, comparisonSamples = [], onManeuverSelect, onSessionStartSelect, onRangeChange, replay }: {
+  default: ({ maneuvers, sessionStarts, sessionRaces = [], analysisWindow, availableRange, comparisonSamples = [], fleetSogActivities = [], onManeuverSelect, onSessionStartSelect, onRangeChange, replay }: {
     maneuvers: DisplayManeuver[]
     comparisonSamples?: unknown[]
+    fleetSogActivities?: { id: string, visibleSamples: unknown[] }[]
     sessionStarts: { label: string, time: number, activityIds: string[] }[]
     sessionRaces?: { label: string, window: { start: number, end: number } }[]
     analysisWindow: { start: number, end: number } | null
@@ -98,7 +99,7 @@ vi.mock('../components/AnalysisWindow', async (importOriginal) => ({
     onRangeChange: (range: { start: number, end: number }) => void
     replay: { playbackTime: number, isPlaying: boolean, speed: PlaybackSpeed, onSpeedChange: (speed: PlaybackSpeed) => void, onTogglePlayback: () => void } | null
   }) => (analysisWindowRenders.push({ analysisWindow, availableRange, comparisonSampleCount: comparisonSamples.length }),
-  <section aria-label="Analysis Window test controls" data-window={analysisWindow ? `${analysisWindow.start}:${analysisWindow.end}` : ''} data-playing={replay?.isPlaying}>
+  <section aria-label="Analysis Window test controls" data-window={analysisWindow ? `${analysisWindow.start}:${analysisWindow.end}` : ''} data-playing={replay?.isPlaying} data-fleet-ids={fleetSogActivities.map((activity) => activity.id).join(',')}>
     {maneuvers.map((event) => <button key={`${event.activityRole}:${event.centerTimeMs}`} type="button" data-marker={event.centerTimeMs} onClick={() => onManeuverSelect(event)}>Timeline event</button>)}
     {sessionStarts.filter((start) => analysisWindow && start.time >= analysisWindow.start && start.time <= analysisWindow.end)
       .map((start) => <button key={start.label} type="button" data-start={start.label} data-start-time={start.time} onClick={() => onSessionStartSelect(start)}>{start.label}</button>)}
@@ -858,6 +859,32 @@ async function choose(label: string, activityId: string) {
 }
 
 describe('Start fleet comparison (#250)', () => {
+  it('passes only currently authorized non-P/C contextual tracks to the timeline', async () => {
+    await mountViewer('original', session)
+    const ids = () => container.querySelector('[data-fleet-ids]')?.getAttribute('data-fleet-ids')
+    expect(ids()).toBe('b,c')
+    await choose('Compare', 'b')
+    expect(ids()).toBe('c')
+    await choose('Compare', 'c')
+    expect(ids()).toBe('b')
+    await choose('Compare', 'b')
+    await act(async () => root.render(<SessionViewer access={{ kind: 'original', token: 'test' }}
+      session={{ ...session, activities: session.activities.slice(0, 2) }} />))
+    expect(ids()).toBe('')
+  })
+
+  it('omits an unavailable contextual track without disrupting selected Activities', async () => {
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, id) => {
+      if (id === 'c') throw new api.ActivityTrackNotFoundError()
+      return track(id)
+    })
+    await mountViewer('original', session)
+    await choose('Compare', 'b')
+    expect(container.querySelector('[data-fleet-ids]')?.getAttribute('data-fleet-ids')).toBe('')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="My track"]')?.value).toBe('a')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')?.value).toBe('b')
+  })
+
   it.each(['original', 'temporary'] as const)('keeps P/C until explicit Compare, then replaces only C on %s access', async (accessKind) => {
     vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [startTimerActivity('a', start + 5_000)] })
     vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
