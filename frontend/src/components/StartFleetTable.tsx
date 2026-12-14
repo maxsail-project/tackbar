@@ -7,7 +7,6 @@ import { createStartLineFrame, deriveStartActivityMetrics, deriveStartSpeedMetri
 import type { SessionStartLine } from '../utils/sessionStartLines'
 import { ContextualActivityAffordance } from './ContextualActivityAffordance'
 import { formatSignedOneDecimal, startSummaryCells } from '../utils/startSummaryFormat'
-import { formatGpsTime } from '../utils/replay'
 import { formatFixed, formatSog } from '../utils/numberFormat'
 
 export interface StartFleetContext {
@@ -69,16 +68,17 @@ export default function StartFleetTable({ start, ...context }: StartFleetContext
     && createStartLineFrame(lines.find((line) => line.label === startLabel && line.time === startTime)) !== null,
   [startLabel, startTime, lines])
   const selected = rows.find(({ activity }) => activity.id === selectedId && activity.id !== primaryId && activity.id !== comparisonId)?.activity
+  const visibleRows = expanded ? rows : rows.filter(({ activity }) => activity.id === primaryId || activity.id === comparisonId)
   return <div className="start-fleet">
-    <button type="button" className="maneuver-section__collapse" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      Fleet{start && ` (${rows.length} ${rows.length === 1 ? 'boat' : 'boats'}) · ${start.label} ${formatGpsTime(start.time)} UTC`}
-    </button>
-    {expanded && (start ? <>
-      <p className="wind-context__note">{start.label} · Fleet</p>
-      <table className="start-analysis-table start-fleet__table" aria-label={`${start.label} fleet at the gun`}>
+    {start ? <>
+      <div className="start-fleet__controls" role="group" aria-label="Start metrics scope">
+        <button type="button" className="maneuver-section__collapse" aria-pressed={!expanded} onClick={() => setExpanded(false)}>P/C</button>
+        <button type="button" className="maneuver-section__collapse" aria-pressed={expanded} onClick={() => setExpanded(true)}>Fleet ({rows.length})</button>
+      </div>
+      <table className="start-analysis-table start-fleet__table" aria-label={`${start.label} Start metrics`}>
         <colgroup><col className="start-fleet__boat-column" /><col /><col />{hasLine && <><col /><col /><col /></>}</colgroup>
         <thead><tr><th scope="col">Boat</th><th scope="col" aria-label="SOG at gun in knots">SOG Gun</th><th scope="col" aria-label="SOG change from 15 seconds before gun to gun in knots">ΔSOG 15s</th>{hasLine && <><th scope="col">Cross</th><th scope="col">Dist</th><th scope="col">Line</th></>}</tr></thead>
-        <tbody>{rows.map(({ activity, label, metrics, speed }) => {
+        <tbody>{visibleRows.map(({ activity, label, metrics, speed }) => {
           const role = activity.id === context.primaryId ? 'primary' : activity.id === context.comparisonId ? 'comparison' : null
           const roleLabel = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'fleet boat'
           return <tr key={activity.id} data-start-fleet-activity={activity.id} aria-label={`${label}, ${roleLabel}`} onClick={role ? undefined : () => setSelectedId(activity.id)}>
@@ -94,7 +94,7 @@ export default function StartFleetTable({ start, ...context }: StartFleetContext
           </tr>
         })}</tbody>
       </table>
-      {selected && <ContextualActivityAffordance identity={formatActivityIdentity(selected)} onCompare={() => { context.onCompare(selected.id); setSelectedId(null) }} />}
-    </> : <p className="wind-context__note">Select a Start to view the fleet.</p>)}
+      {expanded && selected && <ContextualActivityAffordance identity={formatActivityIdentity(selected)} onCompare={() => { context.onCompare(selected.id); setSelectedId(null) }} />}
+    </> : <p className="wind-context__note">Select a Start to view the fleet.</p>}
   </div>
 }

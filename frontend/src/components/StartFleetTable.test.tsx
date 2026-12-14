@@ -34,7 +34,7 @@ describe('bounded Start fleet (#250)', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...speedOnly} start={rows[0]} />))
-    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
     expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s'])
     expect(container.querySelectorAll('colgroup col')).toHaveLength(3)
     expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—'])
@@ -46,7 +46,7 @@ describe('bounded Start fleet (#250)', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...unavailablePrimary} start={rows[0]} />))
-    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
     expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s', 'Cross', 'Dist', 'Line'])
     expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
     expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—', '—', '—', '—'])
@@ -91,15 +91,16 @@ describe('bounded Start fleet (#250)', () => {
     }
   })
 
-  it('defaults collapsed, appears only with a visible Start and leaves the P/C summary identical', () => {
+  it('renders one selected-Start metrics table, with P/C visible by default', () => {
     const plain = document.createElement('div')
     plain.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={{ start: time, end: time + 1 }} onSelect={vi.fn()} />)
     const withFleet = document.createElement('div')
     withFleet.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={{ start: time, end: time + 1 }} onSelect={vi.fn()} fleet={context} />)
-    expect(withFleet.querySelector('[aria-label="Start summary"]')!.outerHTML).toBe(plain.querySelector('[aria-label="Start summary"]')!.outerHTML)
-    expect(withFleet.querySelector('.start-fleet button')!.getAttribute('aria-expanded')).toBe('false')
-    expect(withFleet.querySelector('.start-fleet table')).toBeNull()
-    expect(withFleet.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
+    expect(plain.querySelector('table')).toBeNull()
+    expect(withFleet.querySelectorAll('table')).toHaveLength(1)
+    expect(withFleet.querySelector('.start-fleet__controls button:first-child')!.getAttribute('aria-pressed')).toBe('true')
+    expect(withFleet.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (3)')
+    expect(withFleet.querySelectorAll('.start-fleet tbody tr')).toHaveLength(2)
     expect(renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={{ start: time + 1, end: time + 2 }} onSelect={vi.fn()} fleet={context} />)).not.toContain('Fleet (')
   })
 
@@ -109,13 +110,13 @@ describe('bounded Start fleet (#250)', () => {
     const root = createRoot(container)
     const onCompare = vi.fn()
     await act(async () => root.render(<StartFleetTable {...context} onCompare={onCompare} />))
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet')
+    expect(container.querySelector('.start-fleet__controls')).toBeNull()
     const click = async (selector: string) => act(async () => (container.querySelector(selector) as HTMLElement).click())
-    await click('button')
     expect(container.textContent).toContain('Select a Start')
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet')
+    expect(container.querySelector('.start-fleet__controls')).toBeNull()
     await act(async () => root.render(<StartFleetTable {...context} onCompare={onCompare} start={rows[0]} />))
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (3)')
+    await click('.start-fleet__controls button:last-child')
     const button = container.querySelector('[data-start-fleet-activity="n"] button')!
     expect(button.getAttribute('title')).toBe(activities[2].boat!.sail_number)
     expect(button.getAttribute('aria-label')).toBe(button.getAttribute('title'))
@@ -147,16 +148,16 @@ describe('bounded Start fleet (#250)', () => {
     await render()
     expect(derive).toHaveBeenCalledTimes(3)
     expect(deriveSpeed).toHaveBeenCalledTimes(3)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
-    expect(container.querySelector('table')).toBeNull()
-    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (3)')
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(2)
+    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
     expect(derive).toHaveBeenCalledTimes(3)
     expect(deriveSpeed).toHaveBeenCalledTimes(3)
     expect(container.querySelectorAll('tbody tr')).toHaveLength(3)
     await render()
     expect(derive).toHaveBeenCalledTimes(3)
     expect(deriveSpeed).toHaveBeenCalledTimes(3)
-    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    await act(async () => (container.querySelector('.start-fleet__controls button:first-child') as HTMLElement).click())
     expect(derive).toHaveBeenCalledTimes(3)
     expect(deriveSpeed).toHaveBeenCalledTimes(3)
     const expectRecalculation = async (calls: number) => {
@@ -175,15 +176,15 @@ describe('bounded Start fleet (#250)', () => {
     await expectRecalculation(12)
     inputs = { ...inputs, primaryId: 'm' }
     await expectRecalculation(15)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S1 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (4)')
     inputs = { ...inputs, comparisonId: null }
     await expectRecalculation(18)
     start = { ...start, time: time + 1 }
     await expectRecalculation(21)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S1 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (4)')
     start = { ...start, label: 'S2' }
     await expectRecalculation(24)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S2 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (4)')
     await act(async () => root.unmount())
     derive.mockRestore()
     deriveSpeed.mockRestore()
@@ -194,7 +195,7 @@ describe('bounded Start fleet (#250)', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...context} activities={activities.map((value) => ({ ...value, boat: { ...value.boat!, sail_number: 'Same' } }))} start={rows[0]} />))
-    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
     for (const [id, suffix, marker, role, color] of [
       ['c', '1', 'C', 'Comparison', ACTIVITY_COLORS.comparison],
       ['n', '2', '●', 'fleet boat', ACTIVITY_COLORS.contextual],
@@ -228,7 +229,7 @@ describe('bounded Start fleet (#250)', () => {
     const root = createRoot(container)
     try {
       await act(async () => root.render(<StartFleetTable {...context} start={rows[0]} />))
-      await act(async () => (container.querySelector('button') as HTMLElement).click())
+      await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
       for (const id of ['p', 'c', 'n']) {
         const row = container.querySelector(`[data-start-fleet-activity="${id}"]`)!
         const cell = row.querySelector('th')!

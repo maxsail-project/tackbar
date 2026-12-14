@@ -3993,6 +3993,18 @@ input:focus-visible {
 }
 /* #38.2 START ANALYSIS detailed table: same table rules as the summary; indicator labels are row headers styled as cells. */
 .start-analysis-detail { margin-top: 14px; }
+.start-analysis-selector { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.start-analysis-selector__button { min-height: 44px; padding: 6px 10px; border: 1px solid #b8cbd0; border-radius: 6px; background: #fff; color: #17323a; font: inherit; cursor: pointer; }
+.start-analysis-selector__button[aria-pressed="true"] { border-color: #28788a; background: #edf5f6; font-weight: 700; }
+.start-analysis-selector__button:focus-visible { outline: 2px solid #28788a; outline-offset: 2px; }
+.start-analysis-selected { margin: 8px 0 12px; }
+.start-analysis-selected h3 { margin: 0; font-size: 0.9rem; }
+.start-analysis-selected p { margin: 4px 0 0; color: #526d74; font-size: 0.75rem; }
+.start-fleet__controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.start-fleet__controls button { min-height: 44px; }
+.start-fleet__controls button[aria-pressed="true"] { color: #17323a; font-weight: 800; }
+.start-analysis-detail-disclosure { margin-top: 12px; }
+.start-analysis-detail-disclosure > button { min-height: 44px; }
 .start-fleet { margin-top: 12px; min-width: 0; }
 .start-fleet__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
 .start-fleet__boat-column { width: 30%; }

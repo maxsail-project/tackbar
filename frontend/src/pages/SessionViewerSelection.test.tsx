@@ -382,15 +382,15 @@ describe('Viewer TWD state', () => {
 
     await click('#analysis-start-button')
     expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
-    await click('[data-start-analysis-row="S1"] button')
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+    await click('[data-start-analysis-row="S1"]')
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
     await click('#analysis-points-button')
     expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true'])
     expect(container.querySelector('#analysis-start-panel')!.hasAttribute('hidden')).toBe(true)
     expect(container.querySelector('#analysis-points-panel')!.hasAttribute('hidden')).toBe(false)
     expect(container.querySelector('#analysis-points-panel')!.firstElementChild?.textContent).toBe('1 segment · TWD 090° · Upwind')
     await click('#analysis-start-button')
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true') // #251 passive display
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true') // #251 passive display
     await click('#analysis-start-button')
     expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
   })
@@ -398,9 +398,9 @@ describe('Viewer TWD state', () => {
   it.each(['original', 'temporary'] as const)('keeps explicit Start context, window and replay through panel navigation on %s access (D13)', async (accessKind) => {
     await mountViewer(accessKind, windSession)
     await click('#analysis-start-button')
-    await click('[data-start-analysis-row="S1"] button')
+    await click('[data-start-analysis-row="S1"]')
     await click('[data-narrow-window]') // Gun at +5s is outside this +7s…+10s brush.
-    const selected = () => container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')
+    const selected = () => container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')
     const window = () => container.querySelector('[data-window]')!.getAttribute('data-window')
     const playback = () => container.querySelector('[data-playback-time]')!.getAttribute('data-playback-time')
     expect(selected()).toBe('true')
@@ -734,9 +734,9 @@ describe('Viewer TWD state', () => {
       expect(summary()).toMatch(/^2 segments · /)
       expect(kinds()).toEqual(['upwind', 'reaching'])
       // Gun at +320 s: from +20 s, clipped at the +400 s end of the track.
-      await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
       expect(playbackTime()).toBe(String(start + 320_000))
-      expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+      expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
       expect(summary()).toMatch(/^2 segments · /)
       await choose('My track', 'c')
       expect(option('all').getAttribute('aria-pressed')).toBe('true')
@@ -868,8 +868,8 @@ describe('Start fleet comparison (#250)', () => {
     const selected = () => [...container.querySelectorAll<HTMLSelectElement>('select')].map((select) => [select.getAttribute('aria-label'), select.value])
     const before = selected()
     await click('#analysis-start-button')
-    await click('[data-start-analysis-row="S1"] button')
-    await click('.start-fleet > button')
+    await click('[data-start-analysis-row="S1"]')
+    await click('.start-fleet__controls button:last-child')
     expect(container.querySelectorAll('[data-start-fleet-activity]')).toHaveLength(3)
     await click('[data-start-fleet-activity="c"] button')
     expect(selected()).toEqual(before)
@@ -1037,7 +1037,7 @@ describe('Viewer selected maneuver interactions', () => {
   describe('START ANALYSIS section (#38.1)', () => {
     const gun = start + 30_000
     const section = () => container.querySelector('.start-analysis-section')
-    const rowCells = (role: string) => [...section()!.querySelectorAll(`[data-start-analysis-role="${role}"] td`)].map((cell) => cell.textContent)
+    const metricRows = () => section()!.querySelectorAll('.start-fleet tbody tr')
 
     beforeEach(() => {
       // P (a, c) behind the line at the gun; b beyond it. Tracks span gun − 30 s … gun + 130 s.
@@ -1060,13 +1060,14 @@ describe('Viewer selected maneuver interactions', () => {
       expect(container.querySelector('[aria-label="Analysis Window test controls"]')!.compareDocumentPosition(section()!))
         .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(container.querySelector('#analysis-start-button')!.getAttribute('aria-expanded')).toBe('false')
-      expect(section()!.querySelector('table[aria-label="Start summary"]')!.closest('[hidden]')).not.toBeNull()
-      expect(rowCells('primary')).toEqual(['P', 'S110:00:30', '+2.5s · 5.3 kt', '+5.0 m', '50%', '—', '⚠ Ends +1m24s'])
-      expect(section()!.querySelector('[data-start-analysis-role="comparison"]')).toBeNull()
+      expect(section()!.querySelector('.start-analysis-selector')!.closest('[hidden]')).not.toBeNull()
+      expect(section()!.querySelectorAll('table')).toHaveLength(1)
+      expect(metricRows()).toHaveLength(1)
+      expect(section()!.querySelector('[data-start-selected-header]')!.textContent).toContain('⚠ Ends +1m24s')
       await choose('Compare', 'b')
-      expect(rowCells('comparison')).toEqual(['C', '−1.5s · 4.9 kt', '−4.5 m', '10%'])
+      expect(metricRows()).toHaveLength(2)
       await choose('Compare', '')
-      expect(section()!.querySelector('[data-start-analysis-role="comparison"]')).toBeNull()
+      expect(metricRows()).toHaveLength(1)
     })
 
     it.each(['original', 'temporary'] as const)('seeks to the gun and focuses the map from a selected row on %s access', async (accessKind) => {
@@ -1075,14 +1076,15 @@ describe('Viewer selected maneuver interactions', () => {
       await click('[data-play-replay]')
       const focusRequest = () => Number(container.querySelector('[data-focus-request]')!.getAttribute('data-focus-request'))
       const before = focusRequest()
-      await click('[data-start-analysis-row="S1"] button')
+      await click('[data-start-analysis-row="S1"]')
       expect(Number(container.querySelector('output')!.getAttribute('data-playback-time'))).toBe(gun)
       expect(container.querySelector('[data-focus-role]')!.getAttribute('data-focus-role')).toBe('primary')
       expect(focusRequest()).toBeGreaterThan(before)
       expect(container.querySelector('[data-window]')!.getAttribute('data-playing')).toBe('false')
-      expect(section()!.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+      expect(section()!.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
       expect(container.querySelector<HTMLSelectElement>('select[aria-label="Compare"]')!.value).toBe('b')
       // #38.2/D21: the detailed table has P and C rows per indicator and one Upwind lead row.
+      await click('.start-analysis-detail-disclosure > button')
       const detail = section()!.querySelector('table[aria-label="S1 details around the gun"]')!
       const detailCells = (selector: string) => [...detail.querySelector(selector)!.children].map((cell) => cell.textContent)
       expect(detailCells('[data-start-detail-indicator="distance"] [data-start-detail-role="primary"]'))
@@ -1095,22 +1097,21 @@ describe('Viewer selected maneuver interactions', () => {
         .map((cell) => cell.textContent)
       expect(windward()).toEqual(['Lead (m)', '', 'C 1', 'C 11', 'C 16', 'C 21', 'C 31'])
       // #38 D20/D23: the 200 m line, backed 5° from square, favours PIN; Fav names that end.
-      expect(section()!.querySelector('[data-start-analysis-detail] h3')!.textContent)
+      expect(section()!.querySelector('[data-start-selected-header] h3')!.textContent)
         .toBe('S1 10:00:30 UTC · Line 200 m · PIN +5° (17 m) · TWD Manual · Viewer')
-      expect(section()!.querySelector('[data-start-analysis-value="favoured"]')!.textContent).toBe('PIN')
     })
 
     it.each(['original', 'temporary'] as const)('follows the Analysis Window and clears a Start leaving it on %s access (#38 D15)', async (accessKind) => {
       await mountViewer(accessKind)
-      await click('[data-start-analysis-row="S1"] button')
-      expect(section()!.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
+      await click('[data-start-analysis-row="S1"]')
+      expect(section()!.querySelector('[data-start-selected-header]')).not.toBeNull()
       await click('[data-change-window]')
-      expect(section()!.querySelector('table[aria-label="Start summary"]')).not.toBeNull()
+      expect(section()!.querySelector('.start-analysis-selector')).not.toBeNull()
       // The one gun in the new window remains passively displayed (#251).
-      expect(section()!.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+      expect(section()!.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
       await click('[data-reset-window]')
-      expect(section()!.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
-      expect(section()!.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
+      expect(section()!.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+      expect(section()!.querySelector('[data-start-selected-header]')).not.toBeNull()
     })
 
     const sharedCourse = (race: { gun_utc: string | null, end_utc: string | null }) => {
@@ -1130,7 +1131,9 @@ describe('Viewer selected maneuver interactions', () => {
         gun_utc: new Date(gun).toISOString(), end_utc: new Date(gun + 100_000).toISOString(),
       }))
       await mountViewer(accessKind)
-      expect(rowCells('primary')).toEqual(['P', 'S110:00:30Course · Admin', '+2.5s · 5.3 kt', '+5.0 m', '50%', '—', '⚠ Ends +1m40s'])
+      expect(section()!.querySelector('[data-start-selected-header]')!.textContent).toContain('Course · Admin')
+      expect(section()!.querySelector('[data-start-selected-header]')!.textContent).toContain('⚠ Ends +1m40s')
+      expect(metricRows()).toHaveLength(1)
       expect(container.querySelector('[data-start="S1"]')!.getAttribute('data-start-time')).toBe(String(gun))
       expect([...container.querySelectorAll('[data-race]')].map((button) => button.textContent)).toEqual(['R1'])
     })

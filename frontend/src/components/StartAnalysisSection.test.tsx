@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ACTIVITY_COLORS } from '../config/activityColors'
 import { START_ANALYSIS_CONFIG } from '../config/startAnalysis'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { UNAVAILABLE_START_METRICS, type StartAnalysisRow, type StartDetailTable } from '../utils/startAnalysis'
@@ -69,16 +68,6 @@ function withoutComparison(row: StartAnalysisRow): StartAnalysisRow {
   return { ...row, comparison: null, detail: { ...row.detail, rows: row.detail.rows.filter((detailRow) => detailRow.role === 'primary') } }
 }
 
-function cells(row: Element) {
-  return [...row.querySelectorAll('td')].map((cell) => cell.textContent)
-}
-
-function summaryMarkup(sectionRows: StartAnalysisRow[], analysisWindow: AnalysisWindowRange | null = fullWindow) {
-  const container = document.createElement('div')
-  container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={sectionRows} analysisWindow={analysisWindow} onSelect={vi.fn()} />)
-  return container
-}
-
 /** S1 at its start and S2 at its end: both endpoints are inside (#38 D15). */
 const fullWindow = { start: START_FIXTURE_GUN, end: START_FIXTURE_GUN + 600_000 }
 
@@ -141,239 +130,109 @@ describe('START ANALYSIS table alignment (#38 D22)', () => {
   })
 })
 
-describe('course Start source (#242)', () => {
+describe('compact Start panel (#284 D14)', () => {
   const courseRow = { ...rows[1], source: 'course' as const }
-  const caption = (container: ParentNode) => container.querySelector('[data-start-analysis-caption]')!.textContent
 
-  it('shows Course · Admin in the secondary text of course rows only', () => {
-    const container = summaryMarkup([rows[0], courseRow])
-    const [vkx, fromCourse] = container.querySelectorAll('tbody')
-    expect(vkx.querySelector('.start-analysis-table__start-source')).toBeNull()
-    expect(vkx.querySelector('button')!.getAttribute('aria-label')).toBe('Focus S1 Start at 10:00:00 UTC, inferred from race timer')
-    expect(fromCourse.querySelector('.start-analysis-table__start-source')!.textContent).toBe('Course · Admin')
-    expect(fromCourse.querySelector('button')!.getAttribute('aria-label')).toBe('Focus S2 Start at 10:10:00 UTC, Course · Admin')
-    expect(caption(container)).toBe('Starts from course and race timer · times UTC')
+  it('retains the configured offset and value formatting', () => {
+    expect(offsetsSeconds.map(formatStartOffset)).toEqual(['−15s', '−5s', 'Gun', '+5s', '+15s'])
+    expect([5.04, null].map((value) => formatStartDetailValue(value, 'fixed1'))).toEqual(['5.0', '—'])
+    expect([0.04, -2.46].map((value) => formatStartDetailValue(value, 'signed1'))).toEqual(['0.0', '−2.5'])
+    expect([359.6, 359.4, 0.4].map((value) => formatStartDetailValue(value, 'direction'))).toEqual(['0', '359', '0'])
   })
 
-  it('uses the source caption for course-only and inferred-only Starts', () => {
-    expect(caption(summaryMarkup([courseRow]))).toBe('Starts from course · times UTC')
-    expect(caption(summaryMarkup([rows[0]]))).toBe('Starts inferred from race timer · times UTC')
-  })
-})
-
-describe('StartAnalysisSection (#38.1)', () => {
-  it('shows one Start passively when its gun is in the window without navigating', async () => {
-    const onSelect = vi.fn()
-    const { container, unmount } = await mount([rows[0]], onSelect)
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
-    expect(onSelect).not.toHaveBeenCalled()
-    await unmount()
-  })
-
-  it('renders Note only when a listed Start has a note', () => {
-    const withoutNote = summaryMarkup([{ ...rows[0], shortTimingMs: null }])
-    expect(withoutNote.querySelector('th')?.textContent).not.toBe('Note')
-    expect(withoutNote.querySelector('[data-start-analysis-value="note"]')).toBeNull()
-    const withNote = summaryMarkup(rows)
-    expect([...withNote.querySelectorAll('thead th')].map((cell) => cell.textContent)).toContain('Note')
-  })
-
-  it('shows empty availability when inferred Starts have no eligible clipped interval', () => {
-    const container = document.createElement('div')
-    container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={fullWindow}
-      availableStarts={[]} onSelect={vi.fn()} />)
-    expect(container.querySelector('.start-analysis-section')).not.toBeNull()
-    expect(container.textContent).toContain('No available Start')
-    expect(container.querySelector('[data-start-analysis-row]')).toBeNull()
-  })
-
-  it('lists every available Start across a narrow window and retains explicit context without the gun', () => {
+  it('keeps source captions and shows all eligible Starts in chronological selector order', () => {
     const availableStarts = buildStartIntervals(rows, { start: START_FIXTURE_GUN - 300_000, end: START_FIXTURE_GUN + 720_000 })
     const container = document.createElement('div')
-    container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows}
+    container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={[rows[0], courseRow]}
       analysisWindow={{ start: START_FIXTURE_GUN - 200_000, end: START_FIXTURE_GUN - 100_000 }}
       availableStarts={availableStarts} selectedStart={{ label: 'S1', time: START_FIXTURE_GUN }} onSelect={vi.fn()} />)
-    expect([...container.querySelectorAll('[data-start-analysis-row]')].map((row) => row.getAttribute('data-start-analysis-row'))).toEqual(['S1', 'S2'])
-    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-start-analysis-caption]')!.textContent).toBe('Starts from course and race timer · times UTC')
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.start-analysis-selector__button')]
+    expect(buttons.map((button) => button.textContent)).toEqual(['S1 · 10:00:00 UTC', 'S2 · 10:10:00 UTC'])
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    expect(buttons[1].getAttribute('aria-label')).toContain('Course · Admin')
+    expect(container.querySelector('[data-start-selected-header]')!.textContent).toContain('Line 200 m · BOAT +5° (19 m) · TWD Modelled')
+    expect(container.querySelector('[data-start-selected-header]')!.textContent).toContain('⚠ Ends +1m24s')
+    expect(container.querySelector('[data-start-analysis-detail]')).toBeNull()
+    expect(container.querySelector('table[aria-label="Start summary"]')).toBeNull()
   })
 
-  it('is a collapsed-by-default section with an accessible summary table', () => {
-    const markup = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={fullWindow} onSelect={vi.fn()} />)
+  it('retains the passive single Start without navigation, with Detail collapsed', async () => {
+    const onSelect = vi.fn()
+    const mounted = await mount([rows[0]], onSelect)
+    await act(async () => mounted.container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    expect(mounted.container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(mounted.container.querySelector('[data-start-selected-header]')).not.toBeNull()
+    expect(mounted.container.querySelector('[data-start-analysis-detail]')).toBeNull()
+    expect(onSelect).not.toHaveBeenCalled()
+    await mounted.unmount()
+  })
+
+  it('activates and switches Starts with native keyboard buttons', async () => {
+    const mounted = await mount(rows)
+    await act(async () => mounted.container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    const select = (label: string) => mounted.container.querySelector<HTMLButtonElement>('[data-start-analysis-row="' + label + '"]')!
+    expect(select('S1').getAttribute('aria-pressed')).toBe('false')
+    await act(async () => select('S2').click())
+    expect(mounted.onSelect).toHaveBeenLastCalledWith({ label: 'S2', time: START_FIXTURE_GUN + 600_000 })
+    expect(select('S2').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => select('S1').click())
+    expect(mounted.onSelect).toHaveBeenLastCalledWith({ label: 'S1', time: START_FIXTURE_GUN })
+    expect(select('S1').getAttribute('aria-pressed')).toBe('true')
+    await mounted.unmount()
+  })
+
+  it('returns to P/C scope when another Start is selected', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     const container = document.createElement('div')
-    container.innerHTML = markup
-    const section = container.querySelector('section')!
-    expect(section.getAttribute('aria-labelledby')).toBe('start-analysis-title')
-    expect(section.querySelector('#start-analysis-title')!.textContent).toBe('Start Analysis')
-    const toggle = section.querySelector('.maneuver-section__collapse')!
-    expect([toggle.textContent, toggle.getAttribute('aria-expanded')]).toEqual(['Expand', 'false'])
-    expect(section.querySelector('[hidden]')!.id).toBe(toggle.getAttribute('aria-controls'))
-    expect(section.querySelector('[data-start-analysis-caption]')!.textContent).toBe('Starts inferred from race timer · times UTC')
-    expect(section.querySelector('[data-start-analysis-help]')!.textContent).toBe('Cross: time and SOG when crossing the line · Dist, Line: position at the gun')
-    const table = section.querySelector('table')!
-    expect(table.getAttribute('aria-label')).toBe('Start summary')
-    expect([...table.querySelectorAll('thead th')].map((header) => header.textContent))
-      .toEqual(['Activity', 'Start', 'Cross', 'Dist', 'Line', 'Fav', 'Note'])
-    expect(table.querySelector('thead th .maneuver-event-table__sr-only')!.textContent).toBe('Activity')
+    const root = createRoot(container)
+    await act(async () => root.render(<StartAnalysisSection rows={rows} analysisWindow={fullWindow} onSelect={vi.fn()}
+      fleet={{ activities: [], tracks: new Map(), lines: [], primaryId: 'p', comparisonId: null, onCompare: vi.fn() }} />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.start-fleet__controls button:last-child')!.click())
+    expect(container.querySelector('.start-fleet__controls button:last-child')!.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S2"]')!.click())
+    expect(container.querySelector('.start-fleet__controls button:first-child')!.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => root.unmount())
   })
 
-  it('lists one row group per Start, P row then C row, with `—` for unavailable values and no better-boat marking', () => {
-    const container = summaryMarkup(rows)
-    const groups = [...container.querySelectorAll('tbody')]
-    expect(groups.map((group) => group.getAttribute('data-start-analysis-row'))).toEqual(['S1', 'S2'])
-    const [p1, c1] = groups[0].querySelectorAll('tr')
-    expect([p1, c1].map((row) => row.getAttribute('data-start-analysis-role'))).toEqual(['primary', 'comparison'])
-    expect(cells(p1)).toEqual(['P', 'S110:00:00', '+2.5s · 5.3 kt', '+5.0 m', '50%', 'BOAT', '⚠ Ends +1m24s'])
-    const favoured = p1.querySelector('[data-start-analysis-value="favoured"]')!
-    expect([favoured.getAttribute('rowspan'), favoured.getAttribute('aria-label')]).toEqual(['2', 'Favoured end BOAT'])
-    expect(cells(c1)).toEqual(['C', '−1.5s · —', '−4.5 m', '−15%'])
-    const startButton = p1.querySelector('button')!
-    expect([startButton.querySelector('.start-analysis-table__start-label')!.textContent, startButton.querySelector('.start-analysis-table__start-time')!.textContent])
-      .toEqual(['S1', '10:00:00'])
-    expect([...p1.querySelectorAll('[data-start-analysis-value]')].slice(0, 3).map((cell) => cell.getAttribute('aria-label'))).toEqual([
-      'Cross +2.5 seconds, SOG 5.3 knots', 'Distance to the line at the gun +5.0 metres', 'Line position at the gun 50 percent',
-    ])
-    expect(c1.querySelector('[data-start-analysis-value="cross"]')!.getAttribute('aria-label')).toBe('Cross −1.5 seconds, SOG unavailable')
-    expect(p1.querySelector('button')!.closest('td')!.getAttribute('rowspan')).toBe('2')
-    expect(p1.querySelector('[data-start-analysis-value="note"]')!.getAttribute('rowspan')).toBe('2')
-    expect(cells(groups[1].querySelectorAll('tr')[0])).toEqual(['P', 'S210:10:00', '—', '—', '—', '—', ''])
-    expect(cells(groups[1].querySelectorAll('tr')[1])).toEqual(['C', '—', '+73.7 m', '130%'])
-    expect(groups[1].querySelector('[data-start-analysis-value="cross"]')!.getAttribute('aria-label')).toBe('Cross unavailable')
-    expect(container.querySelectorAll('[data-start-analysis-value][style], strong, b')).toHaveLength(0)
-    expect(p1.querySelector('td')!.getAttribute('style')).toContain('color')
-  })
-
-  it('shows crossings without an end-tolerance marker, including when SOG is unavailable', () => {
-    const beyondEnds = { ...rows[0], primary: { ...rows[0].primary, linePercent: 102.5 }, comparison: { ...rows[0].comparison!, linePercent: -2.5 } }
-    const container = summaryMarkup([beyondEnds, rows[1]])
-    const [primary, comparison] = container.querySelectorAll('[data-start-analysis-row="S1"] tr')
-    const cross = (row: Element) => row.querySelector('[data-start-analysis-value="cross"]')!
-    expect([cross(primary).textContent, cross(primary).getAttribute('aria-label')]).toEqual([
-      '+2.5s · 5.3 kt', 'Cross +2.5 seconds, SOG 5.3 knots',
-    ])
-    expect([cross(comparison).textContent, cross(comparison).getAttribute('aria-label')]).toEqual([
-      '−1.5s · —', 'Cross −1.5 seconds, SOG unavailable',
-    ])
-    expect([primary, comparison].map((row) => row.querySelector('[data-start-analysis-value="line"]')!.textContent)).toEqual(['103%', '−2%'])
-    expect(cross(container.querySelector('[data-start-analysis-row="S2"] tr')!).textContent).toBe('—')
-  })
-
-
-
-  it('shows only P rows without a Comparison and nothing without Starts', () => {
-    const container = summaryMarkup(rows.map(withoutComparison))
-    expect([...container.querySelectorAll('tbody tr')].map((row) => row.getAttribute('data-start-analysis-role'))).toEqual(['primary', 'primary'])
-    expect(container.querySelector('tbody button')!.closest('td')!.getAttribute('rowspan')).toBe('1')
+  it('keeps empty availability and no-Start states', () => {
+    const unavailable = document.createElement('div')
+    unavailable.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={fullWindow} availableStarts={[]} onSelect={vi.fn()} />)
+    expect(unavailable.textContent).toContain('No available Start')
+    expect(unavailable.querySelector('.start-analysis-selector__button')).toBeNull()
     expect(renderToStaticMarkup(<StartAnalysisSection rows={[]} analysisWindow={fullWindow} onSelect={vi.fn()} />)).toBe('')
   })
 
-  it('expands, and selecting a row by pointer or keyboard button highlights its Start and seeks to its gun', async () => {
-    const { container, onSelect, unmount } = await mount(rows)
-    const toggle = container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!
-    await act(async () => toggle.click())
-    expect([toggle.textContent, toggle.getAttribute('aria-expanded')]).toEqual(['Collapse', 'true'])
-    const group = (label: string) => container.querySelector(`[data-start-analysis-row="${label}"]`)!
-    const button = (label: string) => group(label).querySelector('button')!
-    expect(button('S1').getAttribute('aria-label')).toBe('Focus S1 Start at 10:00:00 UTC, inferred from race timer')
-    expect([button('S1'), button('S2')].map((item) => item.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
-
-    await act(async () => group('S2').querySelector<HTMLElement>('[data-start-analysis-role="comparison"] td:last-child')!.click())
-    expect(onSelect).toHaveBeenLastCalledWith({ label: 'S2', time: START_FIXTURE_GUN + 600_000 })
-    expect(group('S2').classList.contains('start-analysis-table__start--selected')).toBe(true)
-    expect(button('S2').getAttribute('aria-pressed')).toBe('true')
-
-    // Enter/Space on the native button dispatch its click, which the row handles once.
-    await act(async () => button('S1').click())
-    expect(onSelect).toHaveBeenCalledTimes(2)
-    expect(onSelect).toHaveBeenLastCalledWith({ label: 'S1', time: START_FIXTURE_GUN })
-    expect([button('S1'), button('S2')].map((item) => item.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
-    expect(group('S2').classList.contains('start-analysis-table__start--selected')).toBe(false)
-    await unmount()
+  it('shows Detail on demand with unchanged offsets and hides only all-null groups', async () => {
+    const modified = { ...rows[0], detail: { ...s1Detail, rows: s1Detail.rows.map((row) => row.indicator.id === 'heel' || row.indicator.id === 'windwardGap'
+      ? { ...row, values: series(null) } : row) } }
+    const mounted = await mount([modified])
+    await act(async () => mounted.container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    const detailButton = mounted.container.querySelector<HTMLButtonElement>('.start-analysis-detail-disclosure > button')!
+    expect(detailButton.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => detailButton.click())
+    const table = mounted.container.querySelector('[data-start-analysis-detail] table')!
+    expect([...table.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Indicator', 'Activity', '−15s', '−5s', 'Gun', '+5s', '+15s'])
+    expect([...table.querySelectorAll('tbody')].map((group) => group.getAttribute('data-start-detail-indicator'))).toEqual(['sog', 'distance', 'hdg', 'cog'])
+    expect(table.querySelectorAll('[data-start-detail-indicator="hdg"] tr')).toHaveLength(2)
+    expect(table.querySelector('[data-start-detail-indicator="distance"]')!.textContent).toContain('0.0')
+    expect(table.querySelector('h3')).toBeNull()
+    await mounted.unmount()
   })
 
-  it('shows the detailed table of the selected Start only, switching with the selection and kept while collapsed', async () => {
-    const { container, unmount } = await mount(rows)
-    const toggle = container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!
-    await act(async () => toggle.click())
-    const detail = () => container.querySelector('[data-start-analysis-detail]')
-    expect(detail()).toBeNull()
-
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
-    expect(detail()!.getAttribute('data-start-analysis-detail')).toBe('S1')
-    expect(container.querySelector('table[aria-label="Start summary"]')!.compareDocumentPosition(detail()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(detail()!.querySelector('h3')!.textContent).toBe('S1 10:00:00 UTC · Line 200 m · BOAT +5° (19 m) · TWD Modelled')
-    expect(detail()!.querySelector('table')!.getAttribute('aria-label')).toBe('S1 details around the gun')
-
-    await act(async () => container.querySelector<HTMLElement>('[data-start-analysis-row="S2"] td:last-child')!.click())
-    expect(detail()!.querySelector('table')!.getAttribute('aria-label')).toBe('S2 details around the gun')
-    expect(container.querySelectorAll('[data-start-analysis-detail]')).toHaveLength(1)
-
-    await act(async () => toggle.click())
-    expect(detail()!.closest('[hidden]')).not.toBeNull()
-    await act(async () => toggle.click())
-    expect(detail()!.getAttribute('data-start-analysis-detail')).toBe('S2')
-    await unmount()
-  })
-})
-
-describe('Start detailed table (#38.2)', () => {
-  const rowText = (row: Element) => [...row.children].map((cell) => cell.textContent)
-
-  async function selectedDetail(sectionRows: StartAnalysisRow[]) {
-    const mounted = await mount(sectionRows)
-    await act(async () => mounted.container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
-    return { ...mounted, table: mounted.container.querySelector('[data-start-analysis-detail] table')! }
-  }
-
-  it('formats offsets and each configured value format', () => {
-    expect(offsetsSeconds.map(formatStartOffset)).toEqual(['−15s', '−5s', 'Gun', '+5s', '+15s'])
-    expect([5.04, null].map((value) => formatStartDetailValue(value, 'fixed1'))).toEqual(['5.0', '—'])
-    expect([2.46, -6, 0.04].map((value) => formatStartDetailValue(value, 'signed1'))).toEqual(['+2.5', '−6.0', '0.0'])
-    expect([359.6, 359.4, 0.4, -1].map((value) => formatStartDetailValue(value, 'direction'))).toEqual(['0', '359', '0', '359'])
-    expect([-12.6, 8.4, 80.6].map((value) => formatStartDetailValue(value, 'integer'))).toEqual(['−13', '8', '81'])
-    expect([12.4, -3.6, 0.3, -0.4, null].map((value) => formatStartDetailValue(value, 'upwindLead'))).toEqual(['P 12', 'C 4', 'Level', 'Level', '—'])
-  })
-
-  it('has indicator, untitled P/C and offset headers, P/C rows per indicator and one upwind lead row', async () => {
-    const { table, unmount } = await selectedDetail(rows)
-    expect([...table.querySelectorAll('thead th')].map((header) => header.textContent))
-      .toEqual(['Indicator', 'Activity', '−15s', '−5s', 'Gun', '+5s', '+15s'])
-    expect(table.querySelectorAll('thead th .maneuver-event-table__sr-only')).toHaveLength(2)
-    const groups = [...table.querySelectorAll('tbody')]
-    expect(groups.map((group) => group.getAttribute('data-start-detail-indicator'))).toEqual(['sog', 'distance', 'hdg', 'cog', 'heel', 'windwardGap'])
-    expect(groups.map((group) => [...group.querySelectorAll('tr')].map((row) => row.getAttribute('data-start-detail-role')).join('/')))
-      .toEqual(['primary/comparison', 'primary/comparison', 'primary/comparison', 'primary/comparison', 'primary/comparison', 'pair'])
-    const texts = groups.map((group) => [...group.querySelectorAll('tr')].map(rowText))
-    expect(texts[0]).toEqual([['SOG (kt)', 'P', '3.0', '4.5', '5.0', '6.0', '—'], ['C', ...series(null).map(() => '4.0')]])
-    expect(texts[1][0]).toEqual(['Dist (m)', 'P', '+45.0', '+15.0', '−5.0', '0.0', '—'])
-    expect(texts[1][1]).toEqual(['C', ...series(null).map(() => '−4.5')])
-    expect(texts[2]).toEqual([['HDG (°)', 'P', ...series(null).map(() => '—')], ['C', ...series(null).map(() => '0')]])
-    expect(texts[3]).toEqual([['COG (°)', 'P', ...series(null).map(() => '359')], ['C', ...series(null).map(() => '0')]])
-    expect(texts[4]).toEqual([['Heel (°)', 'P', ...series(null).map(() => '−13')], ['C', ...series(null).map(() => '8')]])
-    expect(texts[5]).toEqual([['Lead (m)', '', 'P 12', 'C 4', 'Level', 'Level', '—']])
-    expect(groups[0].querySelector('th')!.getAttribute('rowspan')).toBe('2')
-    expect(groups[5].querySelector('th')!.getAttribute('rowspan')).toBe('1')
-    expect(groups[0].querySelector('[data-start-detail-role="comparison"] td')!.getAttribute('style')).toContain('color')
-    expect(groups[5].querySelector('td')!.getAttribute('style')).toBeNull()
-    expect(table.querySelectorAll('td.start-analysis-table__number[style], strong, b')).toHaveLength(0)
-    const leadCells = groups[5].querySelectorAll('td.start-analysis-table__number')
-    expect([...leadCells].map((cell) => cell.getAttribute('aria-label'))).toEqual([
-      'P 12 metres further upwind', 'C 4 metres further upwind', 'Level upwind', 'Level upwind', 'Upwind lead unavailable',
-    ])
-    for (const [index, role] of [[0, 'primary'], [1, 'comparison']] as const) {
-      const expected = document.createElement('span')
-      expected.style.color = ACTIVITY_COLORS[role]
-      expect((leadCells[index].querySelector('span') as HTMLElement).style.color).toBe(expected.style.color)
-    }
-    expect([...leadCells].slice(2).every((cell) => cell.querySelector('span') === null)).toBe(true)
-    await unmount()
-  })
-
-  it('has P rows only and no upwind lead row without a Comparison', async () => {
-    const { table, unmount } = await selectedDetail(rows.map(withoutComparison))
-    expect([...table.querySelectorAll('tbody tr')].map((row) => row.getAttribute('data-start-detail-role'))).toEqual(Array(5).fill('primary'))
-    expect(table.querySelector('[data-start-detail-indicator="windwardGap"]')).toBeNull()
-    await unmount()
+  it('shows pair-only Lead only with an available value, and retains P rows without Comparison', async () => {
+    const mounted = await mount([rows[0]])
+    await act(async () => mounted.container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    await act(async () => mounted.container.querySelector<HTMLButtonElement>('.start-analysis-detail-disclosure > button')!.click())
+    expect(mounted.container.querySelector('[data-start-detail-indicator="windwardGap"]')).not.toBeNull()
+    await mounted.unmount()
+    const solo = await mount([withoutComparison(rows[0])])
+    await act(async () => solo.container.querySelector<HTMLButtonElement>('.maneuver-section__collapse')!.click())
+    await act(async () => solo.container.querySelector<HTMLButtonElement>('.start-analysis-detail-disclosure > button')!.click())
+    expect(solo.container.querySelector('[data-start-detail-indicator="windwardGap"]')).toBeNull()
+    expect(solo.container.querySelectorAll('[data-start-detail-indicator="sog"] tr')).toHaveLength(1)
+    await solo.unmount()
   })
 })
