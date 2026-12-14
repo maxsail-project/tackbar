@@ -2,6 +2,54 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.34 Californian — Unzip and Sail
+
+### English
+
+This release accepts Vakaros Connect `.vkx.zip` track exports through the existing track ingestion flow.
+
+### Added
+
+* OVH email ingestion, protected Admin single-file upload and explicit Reprocess accept `.vkx.zip` case-insensitively. A valid archive follows the existing VKX parsing, normalization, Activity and Session pipeline, including available auxiliary observations and device metadata.
+* The original ZIP filename and exact received bytes are preserved. Identical received ZIP bytes follow the existing Sailor-scoped Activity reuse rule; equivalent tracks in different containers do not gain cross-format deduplication.
+
+### Limitations
+
+* A `.vkx.zip` must contain exactly one regular, unencrypted, root-level plain `.vkx` file compressed with DEFLATE. Other ZIP formats, compressed GPX, extra or unsafe entries and nested archives remain unsupported. The received-file limit is 16 MiB and the actual expanded-content limit is 160 MiB.
+
+### Issues
+
+- [#286](https://github.com/maxsail-project/tackbar/issues/286) — [#286] Support ingestion of .vkx.zip track files
+
+### Validation
+
+The product owner recorded manual **PASS** for #286. [SonarQube CI on the delivered main commit](https://github.com/maxsail-project/tackbar/actions/runs/49278177228) passed for `b416016`, including 1,584 backend tests passed (2 skipped), 1,628 frontend tests passed (3 skipped), frontend typecheck, coverage-report check, Quality Gate and production build. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests.
+
+---
+
+### Español
+
+Esta versión acepta los tracks `.vkx.zip` exportados desde Vakaros Connect mediante el flujo de ingesta existente.
+
+### Añadido
+
+* La ingesta por email OVH, la carga protegida de un solo archivo en Admin y **Reprocess** explícito admiten `.vkx.zip` sin distinguir mayúsculas de minúsculas. Un archivo válido sigue el flujo existente de análisis VKX, normalización, Activity y Session, incluidas las observaciones auxiliares y los metadatos del dispositivo disponibles.
+* Se conservan el nombre original del ZIP y los bytes exactos recibidos. Los mismos bytes ZIP recibidos siguen la regla existente de reutilización de Activity por Sailor; los tracks equivalentes en contenedores distintos no obtienen deduplicación entre formatos.
+
+### Limitaciones
+
+* Un `.vkx.zip` debe contener exactamente un archivo `.vkx` sin comprimir dentro del ZIP, regular, sin cifrar y en la raíz, comprimido con DEFLATE. Otros formatos ZIP, GPX comprimido, entradas adicionales o inseguras y archivos anidados siguen sin admitirse. El límite del archivo recibido es de 16 MiB y el del contenido realmente expandido es de 160 MiB.
+
+### Issues
+
+- [#286](https://github.com/maxsail-project/tackbar/issues/286) — [#286] Support ingestion of .vkx.zip track files
+
+### Validación
+
+El responsable de producto registró un **PASS** manual para #286. El [CI de SonarQube sobre el commit entregado en main](https://github.com/maxsail-project/tackbar/actions/runs/49278177228) pasó para `b416016`, con 1584 pruebas backend superadas (2 omitidas), 1628 pruebas frontend superadas (3 omitidas), typecheck del frontend, comprobación de informes de cobertura, Quality Gate y build de producción. Durante la preparación se comprobaron la inclusión del Issue completado, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.33 Californian — Be water, my friend
 
 ### English

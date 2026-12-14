@@ -43,7 +43,7 @@ The debrief starts when the sailing stops.
 
 `Sail → share track → email ingestion → Sailor → Activity → Session → capability URL → shared Session Viewer → collaborative debrief`
 
-The accepted implementation supports **Vakaros CSV, CSV.GZ, VKX and VKX.GZ,
+The accepted implementation supports **Vakaros CSV, CSV.GZ, VKX, VKX.GZ and VKX.ZIP,
 plus plain GPX** tracks
 through the OVH mailbox `share@tackbar.eu`.
 TackBar reviews that mailbox automatically on the current single-VPS systemd
@@ -61,8 +61,8 @@ one file up to 16 MiB and an explicitly selected existing `ACTIVE` Sailor.
 Accepted uploads process independently of the browser and send no automatic
 emails. Email remains the normal Sailor sharing path.
 
-Each supported track is limited to 16 MiB as received; Vakaros CSV.GZ and
-VKX.GZ may expand to at most 160 MiB. Shared Session responses identify
+Each supported track is limited to 16 MiB as received; Vakaros CSV.GZ,
+VKX.GZ and VKX.ZIP may expand to at most 160 MiB. Shared Session responses identify
 Activities by sporting context and do not expose the full Sailor email or the
 internal Sailor ID.
 
@@ -76,7 +76,7 @@ work. See [Ingestion and Data](docs/current/ingestion-and-data.md).
 | Input | Files | What TackBar reads |
 | --- | --- | --- |
 | Vakaros CSV | `.csv`, `.csv.gz` | Time, position, speed, course, true heading, heel and trim |
-| Vakaros VKX | `.vkx`, `.vkx.gz` | Time, position, speed and course; heading, heel and trim only when the device orientation evidence allows |
+| Vakaros VKX | `.vkx`, `.vkx.gz`, `.vkx.zip` | Time, position, speed and course; heading, heel and trim only when the device orientation evidence allows |
 | Plain GPX | `.gpx` | Time and position; speed and course are derived from positions; no heading, heel or trim |
 
 Other devices and formats (FIT, compressed GPX, other providers) are not
@@ -340,7 +340,7 @@ El debriefing empieza cuando termina la navegación.
 
 `Navegar → compartir track → ingesta por email → Sailor → Activity → Session → capability URL → Session Viewer compartido → debriefing colaborativo`
 
-La implementación aceptada admite tracks **Vakaros CSV, CSV.GZ, VKX y VKX.GZ,
+La implementación aceptada admite tracks **Vakaros CSV, CSV.GZ, VKX, VKX.GZ y VKX.ZIP,
 además de GPX sin comprimir**
 mediante el buzón OVH `share@tackbar.eu`.
 TackBar revisa ese buzón automáticamente mediante el calendario systemd actual
@@ -360,8 +360,8 @@ un archivo de hasta 16 MiB y un Sailor existente `ACTIVE` seleccionado
 explícitamente. La carga aceptada se procesa independientemente del navegador
 y no envía emails automáticos. El email sigue siendo el canal habitual.
 
-Cada track admitido tiene un límite de 16 MiB recibidos; Vakaros CSV.GZ y
-VKX.GZ pueden expandirse como máximo a 160 MiB. Las respuestas de Sessions
+Cada track admitido tiene un límite de 16 MiB recibidos; Vakaros CSV.GZ,
+VKX.GZ y VKX.ZIP pueden expandirse como máximo a 160 MiB. Las respuestas de Sessions
 compartidas identifican las Activities por contexto deportivo y no exponen el
 email completo del Sailor ni su ID interno.
 
@@ -377,7 +377,7 @@ siguen siendo trabajo futuro. Consulta
 | Entrada | Archivos | Qué lee TackBar |
 | --- | --- | --- |
 | Vakaros CSV | `.csv`, `.csv.gz` | Hora, posición, velocidad, rumbo, heading verdadero, escora y trimado |
-| Vakaros VKX | `.vkx`, `.vkx.gz` | Hora, posición, velocidad y rumbo; heading, escora y trimado solo cuando la evidencia de orientación del dispositivo lo permite |
+| Vakaros VKX | `.vkx`, `.vkx.gz`, `.vkx.zip` | Hora, posición, velocidad y rumbo; heading, escora y trimado solo cuando la evidencia de orientación del dispositivo lo permite |
 | GPX sin comprimir | `.gpx` | Hora y posición; velocidad y rumbo se derivan de las posiciones; sin heading, escora ni trimado |
 
 Otros dispositivos y formatos (FIT, GPX comprimido, otros proveedores) todavía

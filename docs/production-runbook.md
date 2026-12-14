@@ -291,10 +291,10 @@ future work. They are not part of the current deployment contract.
 This is a release-specific operational confirmation outside the normal release
 lifecycle.
 
-After a release that changes mailbox acquisition/configuration:
+After a release that changes mailbox acquisition, supported formats or configuration:
 
 1. confirm the service environment uses the intended provider without exposing secrets;
-2. send or retain one supported Vakaros `.csv`, `.csv.gz`, `.vkx`, `.vkx.gz` or plain `.gpx` attachment in the operational mailbox from the intended Sailor email identity;
+2. send or retain one supported Vakaros `.csv`, `.csv.gz`, `.vkx`, `.vkx.gz`, `.vkx.zip` or plain `.gpx` attachment in the operational mailbox from the intended Sailor email identity;
 3. wait for the automatic timer activation, or open
    `https://app.tackbar.eu/admin` and use **Review mailbox now** as the manual
    fallback;
