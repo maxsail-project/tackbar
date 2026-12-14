@@ -15,6 +15,7 @@ import {
   type CogSignalRange,
 } from '../utils/metricChartData'
 import { formatGpsTime } from '../utils/replay'
+import StartSignalTimeAxis, { type StartSignalTimeReference } from './StartSignalTimeAxis'
 
 interface CogSignalChartProps {
   primarySamples: TrackSample[] | null
@@ -22,6 +23,7 @@ interface CogSignalChartProps {
   playbackTime: number | null
   primaryLabel: string
   comparisonLabel?: string
+  startTimeReference?: StartSignalTimeReference
 }
 
 const RAW_STYLE = {
@@ -56,6 +58,7 @@ export default function CogSignalChart({
   playbackTime,
   primaryLabel,
   comparisonLabel,
+  startTimeReference,
 }: CogSignalChartProps) {
   const primaryPoints = useMemo(
     () => buildCanonicalCogChartPoints(primarySamples ?? []),
@@ -87,14 +90,14 @@ export default function CogSignalChart({
     () => buildSmoothedCogChartPoints(comparisonPoints),
     [comparisonPoints],
   )
-  const range = useMemo(
+  const sampleRange = useMemo(
     () => resolveSignalRange(primaryPoints, comparisonPoints),
     [comparisonPoints, primaryPoints],
   )
   const hasCog = primaryPoints.some((point) => point.cog !== null)
     || comparisonPoints.some((point) => point.cog !== null)
 
-  if (range === null || !hasCog || playbackTime === null) {
+  if (sampleRange === null || !hasCog || playbackTime === null) {
     return (
       <section className="metric-chart metric-chart--empty" aria-label="COG chart unavailable">
         <strong>No COG track data for the selected Activities</strong>
@@ -102,6 +105,7 @@ export default function CogSignalChart({
     )
   }
 
+  const range = startTimeReference?.range ?? sampleRange
   const primaryRawPath = buildCogSignalPath(primaryRawPoints, range)
   const comparisonRawPath = buildCogSignalPath(comparisonRawPoints, range)
   const primarySmoothedPath = buildCogSignalPath(primarySmoothedPoints, range)
@@ -154,7 +158,7 @@ export default function CogSignalChart({
         </ul>
       </div>
       <div className="metric-chart__canvas metric-chart__canvas--cog">
-        <div className="cog-signal-chart">
+        <div className={`cog-signal-chart${startTimeReference ? ' cog-signal-chart--start' : ''}`}>
           <div className="cog-signal-chart__y-axis" aria-hidden="true">
             <span>360°</span>
             <span>270°</span>
@@ -234,9 +238,15 @@ export default function CogSignalChart({
             </svg>
           </div>
           <div className="cog-signal-chart__x-axis" aria-hidden="true">
-            <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
-            <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
-            <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+            {startTimeReference ? (
+              <StartSignalTimeAxis gunTime={startTimeReference.gunTime} range={range} />
+            ) : (
+              <>
+                <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
+                <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
+                <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+              </>
+            )}
           </div>
         </div>
       </div>

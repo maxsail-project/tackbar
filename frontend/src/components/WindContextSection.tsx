@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import { WIND_CONTEXT_CONFIG } from '../config/windContext'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
-import type { InferredSessionStart } from '../utils/sessionStarts'
 import type { TwdReference } from '../utils/twdReference'
 import { formatTwdDegrees, type TwdPresentation } from '../utils/twdPresentation'
 import {
@@ -26,7 +25,7 @@ import {
 import type { WindSegment } from '../utils/windSegments'
 import { MINUS_SIGN, formatRounded } from '../utils/numberFormat'
 import { TwdDetail, TwdStepper } from './TwdControl'
-import WindSegmentsList, { buildStartSegments, formatWindSegmentCount } from './WindSegmentsSection'
+import WindSegmentsList, { formatWindSegmentCount } from './WindSegmentsSection'
 
 type Role = 'primary' | 'comparison'
 
@@ -41,9 +40,6 @@ interface WindContextSectionProps {
   comparisonProgress?: WindProgress
   /** P-referenced wind segments over P's full track (#192.3); all are listed and counted (#280 D1, D2). */
   segments?: WindSegment[]
-  /** The Viewer's merged Session Starts, listed as Start entries clipped to `availableRange` (#280 D5, D6). */
-  sessionStarts?: readonly Pick<InferredSessionStart, 'label' | 'time'>[]
-  availableRange?: AnalysisWindowRange | null
   analysisWindow?: AnalysisWindowRange | null
   onSegmentSelect?: (range: AnalysisWindowRange) => void
   /** Changing this (the Primary Activity) resets the segment filter to All. */
@@ -178,8 +174,6 @@ export default function WindContextSection({
   primaryProgress,
   comparisonProgress,
   segments = [],
-  sessionStarts = [],
-  availableRange = null,
   analysisWindow = null,
   onSegmentSelect = () => undefined,
   filterResetKey = '',
@@ -215,8 +209,7 @@ export default function WindContextSection({
     ? calculateProgressDifference(primaryProgress, comparisonProgress)
     : null
   const roles: Role[] = comparison ? ['primary', 'comparison'] : ['primary']
-  // The summary equals the list's All count: wind segments plus Start entries (#280 D2, D8).
-  const segmentCount = segments.length + buildStartSegments(sessionStarts, availableRange).length
+  const segmentCount = segments.length
   const metricRows = buildWindMetricRows(
     primary.classification,
     { primary, comparison },
@@ -269,8 +262,6 @@ export default function WindContextSection({
         </p>}
         <WindSegmentsList
           segments={segments}
-          sessionStarts={sessionStarts}
-          availableRange={availableRange}
           analysisWindow={analysisWindow}
           onSegmentSelect={onSegmentSelect}
           filterResetKey={filterResetKey}

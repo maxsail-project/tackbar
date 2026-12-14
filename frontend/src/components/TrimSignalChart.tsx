@@ -16,6 +16,7 @@ import {
   type TrimSignalRange,
 } from '../utils/metricChartData'
 import { formatGpsTime } from '../utils/replay'
+import StartSignalTimeAxis, { type StartSignalTimeReference } from './StartSignalTimeAxis'
 
 interface TrimSignalChartProps {
   primarySamples: TrackSample[] | null
@@ -23,6 +24,7 @@ interface TrimSignalChartProps {
   playbackTime: number | null
   primaryLabel: string
   comparisonLabel?: string
+  startTimeReference?: StartSignalTimeReference
 }
 
 const TRACE_STYLE = {
@@ -56,6 +58,7 @@ export default function TrimSignalChart({
   playbackTime,
   primaryLabel,
   comparisonLabel,
+  startTimeReference,
 }: TrimSignalChartProps) {
   const primaryPoints = useMemo(
     () => buildTrimChartPoints(primarySamples ?? []),
@@ -73,7 +76,7 @@ export default function TrimSignalChart({
     () => reduceRawTrimChartPoints(comparisonPoints),
     [comparisonPoints],
   )
-  const range = useMemo(
+  const sampleRange = useMemo(
     () => resolveSignalRange(primaryPoints, comparisonPoints),
     [comparisonPoints, primaryPoints],
   )
@@ -82,7 +85,7 @@ export default function TrimSignalChart({
     [comparisonPoints, primaryPoints],
   )
 
-  if (range === null || domain === null || playbackTime === null) {
+  if (sampleRange === null || domain === null || playbackTime === null) {
     return (
       <section className="metric-chart metric-chart--empty" aria-label="TRIM chart unavailable">
         <strong>No TRIM track data for the selected Activities</strong>
@@ -90,6 +93,7 @@ export default function TrimSignalChart({
     )
   }
 
+  const range = startTimeReference?.range ?? sampleRange
   const primaryPath = buildTrimSignalPath(primaryRawPoints, range, domain)
   const comparisonPath = buildTrimSignalPath(comparisonRawPoints, range, domain)
   const midpoint = range.start + (range.end - range.start) / 2
@@ -109,7 +113,7 @@ export default function TrimSignalChart({
         </div>
       </div>
       <div className="metric-chart__canvas metric-chart__canvas--trim">
-        <div className="trim-signal-chart">
+        <div className={`trim-signal-chart${startTimeReference ? ' trim-signal-chart--start' : ''}`}>
           <div className="trim-signal-chart__y-axis" aria-hidden="true">
             <span className="trim-signal-chart__y-axis-maximum">{axisTrim(domain.maximum)}</span>
             {domain.maximum !== 0 && domain.minimum !== 0 && (
@@ -175,9 +179,15 @@ export default function TrimSignalChart({
             </svg>
           </div>
           <div className="trim-signal-chart__x-axis" aria-hidden="true">
-            <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
-            <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
-            <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+            {startTimeReference ? (
+              <StartSignalTimeAxis gunTime={startTimeReference.gunTime} range={range} />
+            ) : (
+              <>
+                <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
+                <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
+                <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+              </>
+            )}
           </div>
         </div>
       </div>

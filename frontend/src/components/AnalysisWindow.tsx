@@ -34,6 +34,7 @@ import {
 import type { DisplayManeuver } from '../utils/maneuverEvents'
 import { sessionStartsInWindow, type InferredSessionStart } from '../utils/sessionStarts'
 import type { InferredSessionRace } from '../utils/sessionRaces'
+import { buildStartTimelineTicks, startTimelineLabelOffsets } from '../utils/startTimeline'
 import { formatAverageSog } from '../utils/metricPresentation'
 import { formatSog } from '../utils/numberFormat'
 import {
@@ -66,8 +67,14 @@ interface AnalysisWindowProps {
   analysisWindow: AnalysisWindowRange | null
   primarySamples: TrackSample[]
   comparisonSamples?: TrackSample[]
+  /** Already authorized, non-P/C contextual Activities in the displayed window. */
+  fleetSogActivities?: { id: string, visibleSamples: TrackSample[] }[]
   maneuvers?: DisplayManeuver[]
   sessionStarts?: InferredSessionStart[]
+  /** Original gun time only while an explicit Start context is active (#284.2). */
+  startGunTime?: number | null
+  /** Retain the Fleet preference while a selected Start awaits range reconciliation. */
+  fleetContextSelected?: boolean
   /** Ephemeral race shortcuts for the header Race control (#220). */
   sessionRaces?: InferredSessionRace[]
   hasComparison?: boolean
@@ -80,6 +87,9 @@ interface AnalysisWindowProps {
   primaryGaps?: TrackGap[]
   comparisonGaps?: TrackGap[]
   onRangeChange: (requestedRange: AnalysisWindowRange) => void
+  /** Reset and Race All leave an explicit Start context. */
+  onLeaveStartContext?: () => void
+  hasStartContext?: boolean
   onManeuverSelect?: (event: DisplayManeuver) => void
   onSessionStartSelect?: (start: InferredSessionStart) => void
   /** Plain timeline tap away from every Start and maneuver, at a UTC time in the window (#247). */
@@ -521,8 +531,11 @@ export default function AnalysisWindow({
   analysisWindow,
   primarySamples,
   comparisonSamples = [],
+  fleetSogActivities,
   maneuvers = [],
   sessionStarts = [],
+  startGunTime = null,
+  fleetContextSelected = startGunTime !== null,
   sessionRaces = [],
   hasComparison,
   primaryMetrics = null,
@@ -533,12 +546,15 @@ export default function AnalysisWindow({
   primaryGaps = [],
   comparisonGaps = [],
   onRangeChange,
+  onLeaveStartContext = () => undefined,
+  hasStartContext = false,
   onManeuverSelect = () => undefined,
   onSessionStartSelect = () => undefined,
   onTimelineTap = () => undefined,
   onRaceStartSelect = () => undefined,
 }: AnalysisWindowProps) {
   const [pointerSelection, setPointerSelection] = useState<TemporalPointerSelection | null>(null)
+  const [fleetEnabled, setFleetEnabled] = useState(false)
   const timelineRef = useRef<HTMLDivElement>(null)
   const [timelineWidth, setTimelineWidth] = useState(0)
   const pointerSelectionRef = useRef<TemporalPointerSelection | null>(null)
@@ -562,6 +578,10 @@ export default function AnalysisWindow({
     if (selectedRace !== null && activeRaceLabel === null) setSelectedRace(null)
   }, [activeRaceLabel, selectedRace])
   const displayRange = analysisWindow
+  const showFleetSog = fleetEnabled && startGunTime !== null
+  useEffect(() => {
+    if (!fleetContextSelected) setFleetEnabled(false)
+  }, [fleetContextSelected])
   const primaryPoints = useMemo(
     () => displayRange === null ? [] : reduceSogTimelinePoints(
       prepareSogTimelinePoints(primarySamples, displayRange),
@@ -576,10 +596,20 @@ export default function AnalysisWindow({
     ),
     [comparisonSamples, displayRange],
   )
+  const fleetPoints = useMemo(
+    () => !showFleetSog || displayRange === null ? [] : (fleetSogActivities ?? []).flatMap((activity) => {
+      const prepared = prepareSogTimelinePoints(activity.visibleSamples, displayRange)
+      return prepared.some((point) => point.sog !== null)
+        ? [{ id: activity.id, points: reduceSogTimelinePoints(prepared, TIMELINE_POINT_BUDGET) }]
+        : []
+    }),
+    [displayRange, fleetSogActivities, showFleetSog],
+  )
   const maximumSog = Math.max(
     1,
     ...primaryPoints.map((point) => point.sog ?? 0),
     ...comparisonPoints.map((point) => point.sog ?? 0),
+    ...fleetPoints.flatMap(({ points }) => points.map((point) => point.sog ?? 0)),
   )
 
   useEffect(() => {
@@ -756,15 +786,24 @@ export default function AnalysisWindow({
   const playbackCursorPosition = replay === null
     ? null
     : playbackCursorPositionPercent(replay.playbackTime, analysisWindow)
+  const startTicks = startGunTime === null ? [] : buildStartTimelineTicks(startGunTime, analysisWindow)
+  const visibleStartLabels = startTimelineLabelOffsets(startTicks, timelineWidth || 320)
 
   return (
     <section className="content-section analysis-window" aria-labelledby="analysis-window-title">
-      <div className={`section-heading${raceOptions.length > 0 ? ' analysis-window__heading--race' : ''}`}>
+      <div className={`section-heading${raceOptions.length > 0 ? ' analysis-window__heading--race' : ''}${startGunTime !== null ? ' analysis-window__heading--fleet' : ''}`}>
         <div className="analysis-window__heading-copy">
           <p className="section-kicker" id="analysis-window-title">Analysis window</p>
           <span className="section-description">Drag SOG to select interval</span>
         </div>
         <div className="analysis-window__header-actions">
+          {startGunTime !== null && (
+            <button type="button" className="analysis-window__fleet-toggle"
+              aria-label="Show Fleet SOG curves" aria-pressed={showFleetSog}
+              onClick={() => setFleetEnabled((current) => !current)}>
+              Fleet
+            </button>
+          )}
           <AnalysisWindowRaceSelect
             options={raceOptions}
             selectedLabel={activeRaceLabel}
@@ -773,7 +812,7 @@ export default function AnalysisWindow({
               onRangeChange(race.window)
               onRaceStartSelect({ time: race.startTime }, raceWindow)
             }}
-            onSelectAll={() => requestAnalysisWindowReset(availableRange, changeRangeClearingRace)}
+            onSelectAll={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
           />
           {replay && (
             <select
@@ -791,8 +830,8 @@ export default function AnalysisWindow({
             </select>
           )}
           <AnalysisWindowResetButton
-            disabled={isFullRange}
-            onReset={() => requestAnalysisWindowReset(availableRange, changeRangeClearingRace)}
+            disabled={isFullRange && !hasStartContext}
+            onReset={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
           />
         </div>
       </div>
@@ -809,74 +848,96 @@ export default function AnalysisWindow({
             {replay.isPlaying ? '❚❚' : '▶'}
           </button>
         )}
-        <div
-          ref={timelineRef}
-          className={`analysis-window__timeline${showsComparisonLane ? ' analysis-window__timeline--comparison' : ''}${sessionStartLayout.dense ? ' analysis-window__timeline--dense' : ''}`}
-          style={sessionStartLayout.dense ? { height: `${timelineHeight}px` } : undefined}
-          aria-label="SOG timeline; drag horizontally to select the Analysis Window"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={cancelPointerSelection}
-          onPointerLeave={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) cancelPointerSelection(event)
-          }}
-          onLostPointerCapture={cancelPointerSelection}
-          onKeyDownCapture={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') completedGestureWasDragRef.current = false
-          }}
-        >
-          <AnalysisWindowGapBands activityRole="primary" gaps={primaryGaps} analysisWindow={analysisWindow} />
-          <AnalysisWindowGapBands activityRole="comparison" gaps={visibleComparisonGaps} analysisWindow={analysisWindow} />
-          <svg viewBox={`0 0 1000 ${timelineHeight}`} preserveAspectRatio="none" aria-hidden="true">
-            {centralPrimaryPath && <path className="analysis-window__sog-line" d={centralPrimaryPath} style={{ stroke: ACTIVITY_COLORS.primary }} />}
-            {comparisonPath && <path className="analysis-window__sog-line" d={comparisonPath} style={{ stroke: ACTIVITY_COLORS.comparison }} />}
-          </svg>
-          {playbackCursorPosition !== null && (
-            <div
-              className="analysis-window__playback-cursor"
-              style={{ left: `${playbackCursorPosition}%` }}
-              aria-hidden="true"
-            />
-          )}
-          <div className="analysis-window__maneuver-markers">
-            {maneuversInWindow(maneuvers, analysisWindow)
-              .map((event) => (
-                <AnalysisWindowManeuverMarker
-                  key={`${event.activityRole}:${event.maneuver.start_time}:${event.maneuver.center_time}:${event.maneuver.end_time}`}
-                  event={event}
-                  position={positionPercent(event.centerTimeMs, analysisWindow)}
-                  onSelect={(selectedEvent) => {
-                    selectManeuverAfterPointerGesture(
-                      selectedEvent,
-                      completedGestureWasDragRef.current,
-                      onManeuverSelect,
-                    )
+        <div className="analysis-window__timeline-stack">
+          <div
+            ref={timelineRef}
+            className={`analysis-window__timeline${showsComparisonLane ? ' analysis-window__timeline--comparison' : ''}${sessionStartLayout.dense ? ' analysis-window__timeline--dense' : ''}`}
+            style={sessionStartLayout.dense ? { height: `${timelineHeight}px` } : undefined}
+            aria-label="SOG timeline; drag horizontally to select the Analysis Window"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={cancelPointerSelection}
+            onPointerLeave={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) cancelPointerSelection(event)
+            }}
+            onLostPointerCapture={cancelPointerSelection}
+            onKeyDownCapture={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') completedGestureWasDragRef.current = false
+            }}
+          >
+            <AnalysisWindowGapBands activityRole="primary" gaps={primaryGaps} analysisWindow={analysisWindow} />
+            <AnalysisWindowGapBands activityRole="comparison" gaps={visibleComparisonGaps} analysisWindow={analysisWindow} />
+            <svg viewBox={`0 0 1000 ${timelineHeight}`} preserveAspectRatio="none" aria-hidden="true">
+              {fleetPoints.map(({ id, points }) => {
+                const path = buildSogTimelinePath(points, analysisWindow, maximumSog, plotBand)
+                return path ? <path key={id} className="analysis-window__fleet-sog-line" data-fleet-sog-activity={id} d={path} /> : null
+              })}
+              {centralPrimaryPath && <path className="analysis-window__sog-line" d={centralPrimaryPath} style={{ stroke: ACTIVITY_COLORS.primary }} />}
+              {comparisonPath && <path className="analysis-window__sog-line" d={comparisonPath} style={{ stroke: ACTIVITY_COLORS.comparison }} />}
+            </svg>
+            {playbackCursorPosition !== null && (
+              <div
+                className="analysis-window__playback-cursor"
+                style={{ left: `${playbackCursorPosition}%` }}
+                aria-hidden="true"
+              />
+            )}
+            <div className="analysis-window__maneuver-markers">
+              {maneuversInWindow(maneuvers, analysisWindow)
+                .map((event) => (
+                  <AnalysisWindowManeuverMarker
+                    key={`${event.activityRole}:${event.maneuver.start_time}:${event.maneuver.center_time}:${event.maneuver.end_time}`}
+                    event={event}
+                    position={positionPercent(event.centerTimeMs, analysisWindow)}
+                    onSelect={(selectedEvent) => {
+                      selectManeuverAfterPointerGesture(
+                        selectedEvent,
+                        completedGestureWasDragRef.current,
+                        onManeuverSelect,
+                      )
+                      completedGestureWasDragRef.current = false
+                    }}
+                  />
+                ))}
+            </div>
+            <div className="analysis-window__session-starts">
+              {visibleSessionStarts
+                .map((start, index) => <AnalysisWindowSessionStartMarker
+                  key={start.label}
+                  start={start}
+                  position={positionPercent(start.time, analysisWindow)}
+                  controlOffsetPx={sessionStartLayout.placements[index].offsetPx}
+                  lane={sessionStartLayout.placements[index].lane}
+                  onSelect={(selectedStart) => {
+                    if (!completedGestureWasDragRef.current) onSessionStartSelect(selectedStart)
                     completedGestureWasDragRef.current = false
                   }}
-                />
+                />)}
+            </div>
+            {pointerSelection && (
+              <div
+                className="analysis-window__brush analysis-window__brush--provisional"
+                style={{ left: `${windowStartPercent}%`, width: `${windowEndPercent - windowStartPercent}%` }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          {startGunTime !== null && (
+            <div className="analysis-window__relative-scale" role="img" aria-label="Time relative to selected Start gun">
+              {startTicks.map((tick) => (
+                <span key={tick.offsetMs}
+                  className={`analysis-window__relative-tick${tick.offsetMs === 0 ? ' analysis-window__relative-tick--gun' : ''}`}
+                  style={{ left: `${tick.positionPercent}%` }} aria-hidden="true">
+                  {visibleStartLabels.has(tick.offsetMs) && (
+                    <span className="analysis-window__relative-label"
+                      style={{ transform: tick.positionPercent <= 5 ? 'translateX(0)' : tick.positionPercent >= 95 ? 'translateX(-100%)' : undefined }}>
+                      {tick.label}
+                    </span>
+                  )}
+                </span>
               ))}
-          </div>
-          <div className="analysis-window__session-starts">
-            {visibleSessionStarts
-              .map((start, index) => <AnalysisWindowSessionStartMarker
-                key={start.label}
-                start={start}
-                position={positionPercent(start.time, analysisWindow)}
-                controlOffsetPx={sessionStartLayout.placements[index].offsetPx}
-                lane={sessionStartLayout.placements[index].lane}
-                onSelect={(selectedStart) => {
-                  if (!completedGestureWasDragRef.current) onSessionStartSelect(selectedStart)
-                  completedGestureWasDragRef.current = false
-                }}
-              />)}
-          </div>
-          {pointerSelection && (
-            <div
-              className="analysis-window__brush analysis-window__brush--provisional"
-              style={{ left: `${windowStartPercent}%`, width: `${windowEndPercent - windowStartPercent}%` }}
-              aria-hidden="true"
-            />
+            </div>
           )}
         </div>
       </div>

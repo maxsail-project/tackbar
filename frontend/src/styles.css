@@ -1335,6 +1335,43 @@ input:focus-visible {
   height: 132px;
 }
 
+.analysis-window__timeline-stack { min-width: 0; }
+
+.analysis-window__relative-scale {
+  position: relative;
+  height: 25px;
+  margin: 0 1px;
+  color: #52636b;
+  font-size: 0.57rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.analysis-window__relative-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 6px;
+  background: #899da3;
+}
+
+.analysis-window__relative-tick--gun {
+  width: 2px;
+  height: 9px;
+  background: #52636b;
+}
+
+.analysis-window__relative-label {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.analysis-window__relative-tick--gun .analysis-window__relative-label { font-weight: 800; }
+
 .analysis-window__replay-row {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
@@ -1499,6 +1536,15 @@ input:focus-visible {
   vector-effect: non-scaling-stroke;
 }
 
+.analysis-window__fleet-sog-line {
+  fill: none;
+  stroke: #8a969a;
+  stroke-width: 1.25;
+  stroke-opacity: 0.55;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 .analysis-window__playback-cursor {
   position: absolute;
   top: 0;
@@ -1546,6 +1592,28 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+.analysis-window__fleet-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 7px;
+  border: 1px solid #c8d7da;
+  border-radius: 7px;
+  color: #31515a;
+  background: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.analysis-window__fleet-toggle[aria-pressed="true"] { background: #e0f1f3; border-color: #72a5ae; }
+.analysis-window__fleet-toggle:focus-visible { outline: 2px solid #126f81; outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .analysis-window__heading--fleet { flex-wrap: wrap; }
+  .analysis-window__heading--fleet .analysis-window__header-actions { width: 100%; justify-content: flex-end; }
 }
 
 .analysis-window__heading-copy { min-width: 0; line-height: 1.35; }
@@ -2870,6 +2938,56 @@ input:focus-visible {
   line-height: 1;
 }
 
+.sog-signal-chart--start,
+.cog-signal-chart--start,
+.heel-signal-chart--start,
+.trim-signal-chart--start {
+  grid-template-rows: minmax(0, 1fr) 44px;
+}
+
+.sog-signal-chart--start .sog-signal-chart__x-axis,
+.cog-signal-chart--start .cog-signal-chart__x-axis,
+.heel-signal-chart--start .heel-signal-chart__x-axis,
+.trim-signal-chart--start .trim-signal-chart__x-axis {
+  display: block;
+  padding-top: 3px;
+}
+
+.start-signal-axis {
+  width: 100%;
+  font-size: 10px;
+}
+
+.start-signal-axis__ticks {
+  position: relative;
+  height: 19px;
+}
+
+.start-signal-axis__tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: currentColor;
+}
+
+.start-signal-axis__tick-label {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.start-signal-axis__tick--left .start-signal-axis__tick-label { transform: none; }
+.start-signal-axis__tick--right .start-signal-axis__tick-label { left: auto; right: 0; transform: none; }
+
+.start-signal-axis__utc {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
 .metric-chart--empty {
   display: grid;
   place-content: center;
@@ -3956,6 +4074,18 @@ input:focus-visible {
 }
 /* #38.2 START ANALYSIS detailed table: same table rules as the summary; indicator labels are row headers styled as cells. */
 .start-analysis-detail { margin-top: 14px; }
+.start-analysis-selector { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.start-analysis-selector__button { min-height: 44px; padding: 6px 10px; border: 1px solid #b8cbd0; border-radius: 6px; background: #fff; color: #17323a; font: inherit; cursor: pointer; }
+.start-analysis-selector__button[aria-pressed="true"] { border-color: #28788a; background: #edf5f6; font-weight: 700; }
+.start-analysis-selector__button:focus-visible { outline: 2px solid #28788a; outline-offset: 2px; }
+.start-analysis-selected { margin: 8px 0 12px; }
+.start-analysis-selected h3 { margin: 0; font-size: 0.9rem; }
+.start-analysis-selected p { margin: 4px 0 0; color: #526d74; font-size: 0.75rem; }
+.start-fleet__controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.start-fleet__controls button { min-height: 44px; }
+.start-fleet__controls button[aria-pressed="true"] { color: #17323a; font-weight: 800; }
+.start-analysis-detail-disclosure { margin-top: 12px; }
+.start-analysis-detail-disclosure > button { min-height: 44px; }
 .start-fleet { margin-top: 12px; min-width: 0; }
 .start-fleet__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
 .start-fleet__boat-column { width: 30%; }

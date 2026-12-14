@@ -73,7 +73,10 @@ commit subject (`type(scope): description`, with `Ref: #N`).
   context, Activity and Session collaboration, mobile Viewer, at most two analytically
   compared Activities, a shared GPS/UTC Analysis Window, replay and bounded visual
   analytics. The affected current specifications own detailed guarantees.
-  The selected Start's bounded Fleet table is the explicit exception for Cross, Dist and Line readings across visible Activities (#250).
+  The selected Start's bounded Fleet table is an explicit exception for SOG Gun, ΔSOG 15s,
+  Cross, Dist and Line readings across visible Activities (#250, #284.3). During explicit
+  Start context, optional Analysis Window Fleet SOG curves form another bounded presentation
+  exception (#284.6).
 - An Activity is one possibly partial received track, requires a Sailor, and may reference
   a Boat. A Sailor may have multiple Activities in one Session. Do not automatically merge
   or split Activities, infer Boat identity from source metadata, or invent domain

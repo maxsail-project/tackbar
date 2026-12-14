@@ -7,6 +7,7 @@ import { SOG_SIGNAL_TUNING } from '../config/sogSignal'
 import { TRIM_SIGNAL_TUNING } from '../config/trimSignal'
 import type { SailingMetric } from '../types/session'
 import type { TrackSample } from '../types/track'
+import type { StartSignalTimeReference } from './StartSignalTimeAxis'
 import MetricChart from './MetricChart'
 
 const samples: TrackSample[] = [
@@ -39,18 +40,63 @@ function renderChart(
   withComparison: boolean,
   chartSamples: TrackSample[] = samples,
   playbackTime = Date.parse(chartSamples[0].utc),
+  startTimeReference?: StartSignalTimeReference,
+  comparisonSamples = chartSamples,
 ) {
   return renderToStaticMarkup(
     <MetricChart
       metric={metric}
       primarySamples={chartSamples}
-      comparisonSamples={withComparison ? chartSamples : null}
+      comparisonSamples={withComparison ? comparisonSamples : null}
       playbackTime={playbackTime}
       primaryLabel="Primary"
       comparisonLabel="Comparison"
+      startTimeReference={startTimeReference}
     />,
   )
 }
+
+describe('D17 shared Start time reference', () => {
+  const gunTime = Date.parse('2026-09-05T12:05:00Z')
+  const reference = {
+    gunTime,
+    range: { start: gunTime - 300_000, end: gunTime + 120_000 },
+  }
+  const partial: TrackSample[] = Array.from({ length: 31 }, (_, index) => ({
+    ...samples[index % 2],
+    utc: new Date(gunTime - 30_000 + index * 1_000).toISOString(),
+  }))
+
+  it.each(['SOG', 'COG', 'HEEL', 'TRIM'] as const)('uses the shared bounds for %s paths, cursor and ticks', (metric) => {
+    const markup = renderChart(metric, true, partial, gunTime, reference)
+    const path = markup.match(new RegExp(`data-${metric.toLowerCase()}-series="primary(?:-raw)?"[^>]* d="([^"]+)"`))?.[1]
+    const cursor = markup.match(new RegExp(`data-${metric.toLowerCase()}-playback-cursor="true" x1="([^"]+)"`))?.[1]
+    expect(path).toBeDefined()
+    expect(Number(path!.match(/^M([\d.]+)/)?.[1])).toBeCloseTo(642.86, 1)
+    expect(Number(cursor)).toBeCloseTo(714.29, 1)
+    expect(markup).toContain('data-start-signal-tick="Gun"')
+    expect(markup).toContain('left:71.42857142857143%')
+    expect(markup).toContain('>12:00:00 UTC</time>')
+    expect(markup).toContain('>12:07:00 UTC</time>')
+  })
+
+  it('keeps the sample-derived UTC axis outside explicit Start context', () => {
+    const markup = renderChart('SOG', false, partial, gunTime)
+    expect(markup).not.toContain('data-start-signal-tick')
+    expect(markup).toContain('>12:04:30</time>')
+    expect(markup).toContain('>12:05:00</time>')
+  })
+
+  it('keeps partial P and C evidence at distinct UTC positions on the same window', () => {
+    const later = partial.slice(15)
+    const markup = renderChart('SOG', true, partial, gunTime, reference, later)
+    const primaryX = Number(markup.match(/data-sog-series="primary-raw" d="M([\d.]+)/)?.[1])
+    const comparisonX = Number(markup.match(/data-sog-series="comparison-raw" d="M([\d.]+)/)?.[1])
+    expect(primaryX).toBeCloseTo(642.86, 1)
+    expect(comparisonX).toBeCloseTo(678.57, 1)
+    expect(comparisonX).toBeGreaterThan(primaryX)
+  })
+})
 
 function sogSeriesTag(markup: string, series: string) {
   const tag = markup.match(new RegExp(`<path[^>]*data-sog-series="${series}"[^>]*>`))?.[0]

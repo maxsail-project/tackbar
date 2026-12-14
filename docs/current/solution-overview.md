@@ -103,9 +103,11 @@ flowchart TB
   optional default-Boat updates and the Sailor's own optional name edit.
 - **The Viewer uses one ephemeral shared GPS/UTC Analysis Window,**
   analytically compares at most two selected Activities, and supports replay.
-  The selected Start's Fleet table is the bounded exception for Cross, Dist
-  and Line readings across visible Activities. The Viewer does not persist
+  The selected Start's Fleet table is the bounded exception for SOG Gun,
+  ΔSOG 15s, Cross, Dist and Line readings across visible Activities. The Viewer does not persist
   the selected analysis window as a domain entity.
+  During explicit Start context, its optional Fleet SOG overlay shows authorized
+  contextual Activities on that same window without expanding other analytics.
 - **Maneuver analytics are evidence-based.** Candidate events are not
   automatic tack/gybe classifications.
 - **Session context is optional.** Historical/modelled weather and marine

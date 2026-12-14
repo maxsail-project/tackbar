@@ -3,11 +3,12 @@ import { ACTIVITY_COLORS } from '../config/activityColors'
 import { START_ANALYSIS_CONFIG, type StartDetailFormat } from '../config/startAnalysis'
 import { formatFixed, formatRounded, withTypographicMinus } from '../utils/numberFormat'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
+import type { StartInterval } from '../utils/startIntervals'
 import { formatGpsTime } from '../utils/replay'
 import { sessionStartsInWindow } from '../utils/sessionStarts'
-import type { StartActivityMetrics, StartAnalysisRow, StartDetailRow, StartLineBias } from '../utils/startAnalysis'
+import type { StartAnalysisRow, StartDetailRow, StartLineBias } from '../utils/startAnalysis'
 import { formatTwdSource } from '../utils/windContext'
-import { formatSignedOneDecimal, startSummaryCells } from '../utils/startSummaryFormat'
+import { formatSignedOneDecimal } from '../utils/startSummaryFormat'
 export { formatStartCross, formatStartDistance, formatStartLinePercent } from '../utils/startSummaryFormat'
 import { formatAnalysisWindowDuration } from './AnalysisWindow'
 import StartFleetTable, { type StartFleetContext } from './StartFleetTable'
@@ -18,9 +19,13 @@ interface StartAnalysisSectionProps {
   panel?: { expanded: boolean, id: string, labelId: string }
   /** One row group per inferred Session Start (#38.1) with its detailed table (#38.2); the section is absent without any. */
   rows: StartAnalysisRow[]
-  /** Current Analysis Window: the summary lists only Starts whose gun lies inside it, endpoints included (#38 D15). */
+  /** Current window supports passive single-gun selection (#251); summary availability uses availableStarts. */
   analysisWindow: AnalysisWindowRange | null
-  /** Same behaviour as tapping a Start label: seek to the gun and focus the map (#38 D11). */
+  /** Starts whose clipped interval meets the shared minimum duration (#284 D12). */
+  availableStarts?: readonly StartInterval[]
+  /** Explicit Start context is owned by the Viewer across window and Activity changes. */
+  selectedStart?: { label: string, time: number } | null
+  /** Focus the clipped standard Start interval, then seek to the original gun. */
   onSelect: (start: { label: string, time: number }) => void
   fleet?: StartFleetContext
 }
@@ -53,8 +58,6 @@ export function formatStartDetailHeading(row: Pick<StartAnalysisRow, 'label' | '
   }
   return parts.join(' · ')
 }
-
-export const START_SUMMARY_HELP_TEXT = 'Cross: time and SOG when crossing the line · Dist, Line: position at the gun'
 
 /** #38 D8: the fact only, in the Viewer compact duration format (e.g. `⚠ Ends +1m24s`). */
 export function formatStartTimingNote(shortTimingMs: number | null) {
@@ -106,14 +109,13 @@ function groupDetailRows(rows: readonly StartDetailRow[]) {
     if (last?.[0].indicator.id === row.indicator.id) last.push(row)
     else groups.push([row])
   })
-  return groups
+  return groups.filter((group) => group.some((row) => row.values.some((value) => value !== null)))
 }
 
 /** #38.2 (D3, D4): indicators × offsets around the gun of the selected Start; no Δ rows, no better-value marking. */
 function StartDetailTable({ row }: { row: StartAnalysisRow }) {
   return (
     <div className="start-analysis-detail" data-start-analysis-detail={row.label}>
-      <h3 className="start-analysis-detail__title">{formatStartDetailHeading(row)}</h3>
       <div className="maneuver-event-table-wrap">
         <table className="start-analysis-table start-analysis-table--detail" aria-label={`${row.label} details around the gun`}>
           <thead>
@@ -160,8 +162,15 @@ function StartDetailTable({ row }: { row: StartAnalysisRow }) {
   )
 }
 
-export const NO_START_IN_WINDOW_TEXT = 'No inferred Start in the Analysis Window'
-export const NO_COURSE_OR_INFERRED_START_IN_WINDOW_TEXT = 'No Start in the Analysis Window'
+function StartDetailDisclosure({ row }: { row: StartAnalysisRow }) {
+  const [expanded, setExpanded] = useState(false)
+  return <div className="start-analysis-detail-disclosure">
+    <button type="button" className="maneuver-section__collapse" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Detail around the gun</button>
+    {expanded && <StartDetailTable row={row} />}
+  </div>
+}
+
+export const NO_AVAILABLE_START_TEXT = 'No available Start'
 /** Source of a course Start (#242): the course attached by the Admin. */
 export const COURSE_START_SOURCE_TEXT = 'Course · Admin'
 
@@ -172,23 +181,22 @@ export function startAnalysisCaption(rows: readonly Pick<StartAnalysisRow, 'sour
   return courses === rows.length ? 'Starts from course · times UTC' : 'Starts from course and race timer · times UTC'
 }
 
-export default function StartAnalysisSection({ rows, analysisWindow, onSelect, panel, fleet }: StartAnalysisSectionProps) {
+export default function StartAnalysisSection({ rows, analysisWindow, availableStarts, selectedStart, onSelect, panel, fleet }: StartAnalysisSectionProps) {
   const [localExpanded, setExpanded] = useState(false)
   const expanded = panel?.expanded ?? localExpanded
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [localSelectedKey, setLocalSelectedKey] = useState<string | null>(null)
   const localContentId = useId()
   const contentId = panel?.id ?? localContentId
-  // #38 D15: same window rule as the SOG timeline Start labels; values stay full-track derived.
-  const windowRows = analysisWindow === null ? [] : sessionStartsInWindow(rows, analysisWindow)
-  const explicitRow = windowRows.find((row) => startKey(row) === selectedKey)
-  const selectedRow = selectedKey === null && windowRows.length === 1 ? windowRows[0] : explicitRow
-  // #38 D16: the Note column only when a visible Start has a note.
-  const showNote = windowRows.some((row) => row.shortTimingMs !== null)
-  const selectionLeftWindow = selectedKey !== null && explicitRow === undefined
+  const eligible = availableStarts ?? rows.map((row) => ({ label: row.label, time: row.time }))
+  const availableRows = rows.filter((row) => eligible.some((start) => start.label === row.label && start.time === row.time))
+  const windowRows = analysisWindow === null ? [] : sessionStartsInWindow(availableRows, analysisWindow)
+  const explicitRow = selectedStart === undefined
+    ? availableRows.find((row) => startKey(row) === localSelectedKey)
+    : availableRows.find((row) => row.label === selectedStart?.label && row.time === selectedStart?.time)
+  const selectedRow = explicitRow ?? (windowRows.length === 1 ? windowRows[0] : undefined)
   useEffect(() => {
-    // A selected Start that leaves the Analysis Window is deselected (#38 D15).
-    if (selectionLeftWindow) setSelectedKey(null)
-  }, [selectionLeftWindow])
+    if (selectedStart === undefined && localSelectedKey !== null && explicitRow === undefined) setLocalSelectedKey(null)
+  }, [selectedStart, localSelectedKey, explicitRow])
   if (rows.length === 0) return null
 
   return (
@@ -208,83 +216,31 @@ export default function StartAnalysisSection({ rows, analysisWindow, onSelect, p
 
       <div id={contentId} hidden={!expanded}>
         <p className="wind-context__note" data-start-analysis-caption>{startAnalysisCaption(rows)}</p>
-        {windowRows.length > 0 && <p className="wind-context__note" data-start-analysis-help>{START_SUMMARY_HELP_TEXT}</p>}
-        {windowRows.length === 0 ? (
-          <p className="maneuver-empty" data-start-analysis-empty>{rows.some((row) => row.source === 'course')
-            ? NO_COURSE_OR_INFERRED_START_IN_WINDOW_TEXT : NO_START_IN_WINDOW_TEXT}</p>
+        {availableRows.length === 0 ? (
+          <p className="maneuver-empty" data-start-analysis-empty>{NO_AVAILABLE_START_TEXT}</p>
         ) : (
-          <div className="maneuver-event-table-wrap">
-            <table className="start-analysis-table" aria-label="Start summary">
-              <thead>
-                <tr>
-                  <th scope="col"><span className="maneuver-event-table__sr-only">Activity</span></th>
-                  <th scope="col">Start</th>
-                  <th scope="col" className="start-analysis-table__number">Cross</th>
-                  <th scope="col" className="start-analysis-table__number">Dist</th>
-                  <th scope="col" className="start-analysis-table__number">Line</th>
-                  <th scope="col" className="start-analysis-table__number">Fav</th>
-                  {showNote && <th scope="col">Note</th>}
-                </tr>
-              </thead>
-              {windowRows.map((row) => {
-                const key = startKey(row)
-                const selected = selectedRow === row
-                const roles: { role: Role, metrics: StartActivityMetrics }[] = [
-                  { role: 'primary', metrics: row.primary },
-                  ...(row.comparison === null ? [] : [{ role: 'comparison' as const, metrics: row.comparison }]),
-                ]
-                const time = formatGpsTime(row.time)
-                const favoured = formatStartFavoured(row.line)
-                const select = () => {
-                  setSelectedKey(key)
-                  onSelect({ label: row.label, time: row.time })
-                }
-                return (
-                  <tbody
-                    key={key}
-                    className={`start-analysis-table__start${selected ? ' start-analysis-table__start--selected' : ''}`}
-                    data-start-analysis-row={row.label}
-                  >
-                    {roles.map(({ role, metrics }, index) => (
-                      <tr key={role} className="start-analysis-table__row" data-start-analysis-role={role} onClick={select}>
-                        <td className="start-analysis-table__activity" style={{ color: ACTIVITY_COLORS[role] }}>{roleLabel(role)}</td>
-                        {index === 0 && (
-                          <td rowSpan={roles.length} className="start-analysis-table__start-cell">
-                            <button
-                              type="button"
-                              className="maneuver-event-table__button start-analysis-table__button"
-                              aria-pressed={selected}
-                              aria-label={`Move replay to ${row.label} gun at ${time} UTC, ${row.source === 'course' ? COURSE_START_SOURCE_TEXT : 'inferred from race timer'}`}
-                            >
-                              <span className="start-analysis-table__start-label">{row.label}</span>
-                              <span className="start-analysis-table__start-time">{time}</span>
-                              {row.source === 'course' && <span className="start-analysis-table__start-source">{COURSE_START_SOURCE_TEXT}</span>}
-                            </button>
-                          </td>
-                        )}
-                        {startSummaryCells(metrics).map((cell) => (
-                          <td key={cell.key} className="start-analysis-table__number" data-start-analysis-value={cell.key} aria-label={cell.ariaLabel}>
-                            {cell.text}
-                          </td>
-                        ))}
-                        {index === 0 && (
-                          <td rowSpan={roles.length} className="start-analysis-table__number" data-start-analysis-value="favoured" aria-label={favoured.ariaLabel}>
-                            {favoured.text}
-                          </td>
-                        )}
-                        {showNote && index === 0 && (
-                          <td rowSpan={roles.length} data-start-analysis-value="note">{formatStartTimingNote(row.shortTimingMs)}</td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                )
-              })}
-            </table>
+          <div className="start-analysis-selector" role="group" aria-label="Select a Start">
+            {availableRows.map((row) => {
+              const time = formatGpsTime(row.time)
+              const selected = selectedRow === row
+              return <button key={startKey(row)} type="button" className="start-analysis-selector__button"
+                data-start-analysis-row={row.label} aria-pressed={selected}
+                aria-label={`Focus ${row.label} Start at ${time} UTC, ${row.source === 'course' ? COURSE_START_SOURCE_TEXT : 'inferred from race timer'}`}
+                onClick={() => { if (selectedStart === undefined) setLocalSelectedKey(startKey(row)); onSelect({ label: row.label, time: row.time }) }}>
+                {row.label} · {time} UTC
+              </button>
+            })}
           </div>
         )}
-        {windowRows.length > 0 && fleet && <StartFleetTable start={selectedRow} {...fleet} />}
-        {selectedRow && <StartDetailTable row={selectedRow} />}
+        {selectedRow && <>
+          <header className="start-analysis-selected" data-start-selected-header>
+            <h3>{formatStartDetailHeading(selectedRow)}</h3>
+            <p>{selectedRow.source === 'course' ? COURSE_START_SOURCE_TEXT : 'Inferred from race timer'}</p>
+            {selectedRow.shortTimingMs !== null && <p>{formatStartTimingNote(selectedRow.shortTimingMs)}</p>}
+          </header>
+          {fleet && <StartFleetTable key={`fleet:${startKey(selectedRow)}`} start={selectedRow} {...fleet} />}
+          <StartDetailDisclosure key={`detail:${startKey(selectedRow)}`} row={selectedRow} />
+        </>}
       </div>
     </section>
   )

@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
-import { START_SEGMENT_AFTER_MS, START_SEGMENT_BEFORE_MS } from '../config/windContext'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { formatGpsTime } from '../utils/replay'
-import type { InferredSessionStart } from '../utils/sessionStarts'
 import { formatWindClassification, type WindWindowClassification } from '../utils/windContext'
 import {
   formatWindSegmentKind,
@@ -15,13 +13,9 @@ import { formatAnalysisWindowDuration } from './AnalysisWindow'
 interface WindSegmentsListProps {
   /** P-referenced wind segments over P's full track in the available range (#192.3). */
   segments: WindSegment[]
-  /** The Viewer's merged Session Starts; each adds one Start entry (#280 D5). */
-  sessionStarts?: readonly SessionStartGun[]
-  /** The range of the wind segments and the Analysis Window; Start entries are clipped to it (#280 D6). */
-  availableRange?: AnalysisWindowRange | null
   /** Marks the selected and partial rows only; it never narrows the list or the counts (#280 D1, D4). */
   analysisWindow: AnalysisWindowRange | null
-  /** Receives the bounds of the activated wind segment or Start entry. */
+  /** Receives the bounds of the activated wind segment. */
   onSegmentSelect: (range: AnalysisWindowRange) => void
   /** Changing this (the Primary Activity) resets the type filter to All. */
   filterResetKey: string
@@ -32,50 +26,20 @@ interface WindSegmentsListProps {
   comparisonSegmentClassifications?: WindWindowClassification[]
 }
 
-type SessionStartGun = Pick<InferredSessionStart, 'label' | 'time'>
-
-/** Presentation-only list entry around a Session Start gun (#280 D5–D7); not a wind segment. */
-export interface StartSegment {
-  /** Session Start label, unique within the list. */
-  label: string
-  start: number
-  end: number
-  /** The interval was cut at an edge of the available range. */
-  clipped: boolean
-}
-
-/** One entry per Session Start whose interval around the gun has time inside the available range. */
-export function buildStartSegments(
-  sessionStarts: readonly SessionStartGun[],
-  availableRange: AnalysisWindowRange | null,
-): StartSegment[] {
-  if (availableRange === null) return []
-  return sessionStarts.flatMap(({ label, time }) => {
-    const from = time - START_SEGMENT_BEFORE_MS
-    const to = time + START_SEGMENT_AFTER_MS
-    const start = Math.max(from, availableRange.start)
-    const end = Math.min(to, availableRange.end)
-    return end > start ? [{ label, start, end, clipped: start > from || end < to }] : []
-  })
-}
-
-type WindSegmentRowType = 'start' | WindSegmentKind
-
 interface WindSegmentRow {
   key: string
-  type: WindSegmentRowType
+  type: WindSegmentKind
   range: AnalysisWindowRange
   clipped: boolean
   comparison?: WindWindowClassification
 }
 
-export type WindSegmentFilter = 'all' | WindSegmentRowType
+export type WindSegmentFilter = 'all' | WindSegmentKind
 
-const FILTERS: WindSegmentFilter[] = ['all', 'start', 'upwind', 'reaching', 'downwind', 'unclassified']
+const FILTERS: WindSegmentFilter[] = ['all', 'upwind', 'reaching', 'downwind', 'unclassified']
 
 const FILTER_SHORT_LABELS: Record<WindSegmentFilter, string> = {
   all: 'All',
-  start: 'Start',
   upwind: 'Up',
   reaching: 'Reach',
   downwind: 'Down',
@@ -84,7 +48,7 @@ const FILTER_SHORT_LABELS: Record<WindSegmentFilter, string> = {
 
 function filterFullLabel(filter: WindSegmentFilter) {
   if (filter === 'all') return 'All'
-  return filter === 'start' ? 'Start' : formatWindSegmentKind(filter)
+  return formatWindSegmentKind(filter)
 }
 
 export function formatWindSegmentCount(count: number) {
@@ -104,8 +68,6 @@ function matchesWindow(range: AnalysisWindowRange, analysisWindow: AnalysisWindo
 
 export default function WindSegmentsList({
   segments,
-  sessionStarts = [],
-  availableRange = null,
   analysisWindow,
   onSegmentSelect,
   filterResetKey,
@@ -122,22 +84,13 @@ export default function WindSegmentsList({
     clipped: false,
     comparison: comparisonSegmentClassifications?.[index],
   }))
-  // Start entries overlay the wind segments without changing them and have no C value (#280 D7, D9).
-  const startRows: WindSegmentRow[] = buildStartSegments(sessionStarts, availableRange).map(({ label, start, end, clipped }) => ({
-    key: `start:${label}`,
-    type: 'start',
-    range: { start, end },
-    clipped,
-  }))
-  // The stable sort lists a Start entry first when a wind segment begins at the same time.
-  const listed = [...startRows, ...windRows].sort((a, b) => a.range.start - b.range.start)
+  const listed = windRows
   const counts = new Map<WindSegmentFilter, number>(FILTERS.map((filter) => [
     filter,
     filter === 'all' ? listed.length : listed.filter((row) => row.type === filter).length,
   ]))
-  const filters = FILTERS.filter((filter) => filter !== 'start' || startRows.length > 0)
+  const filters = FILTERS
   const selectedFilter: WindSegmentFilter = filterState.key === filterResetKey ? filterState.value : 'all'
-  // The Start option exists only with Start entries, so its selection cannot outlive them (#280 D8).
   const activeFilter = filters.includes(selectedFilter) ? selectedFilter : 'all'
   const visible = activeFilter === 'all' ? listed : listed.filter((row) => row.type === activeFilter)
 

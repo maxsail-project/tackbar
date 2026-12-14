@@ -16,6 +16,7 @@ import {
   type HeelSignalRange,
 } from '../utils/metricChartData'
 import { formatGpsTime } from '../utils/replay'
+import StartSignalTimeAxis, { type StartSignalTimeReference } from './StartSignalTimeAxis'
 
 interface HeelSignalChartProps {
   primarySamples: TrackSample[] | null
@@ -23,6 +24,7 @@ interface HeelSignalChartProps {
   playbackTime: number | null
   primaryLabel: string
   comparisonLabel?: string
+  startTimeReference?: StartSignalTimeReference
 }
 
 const TRACE_STYLE = {
@@ -56,6 +58,7 @@ export default function HeelSignalChart({
   playbackTime,
   primaryLabel,
   comparisonLabel,
+  startTimeReference,
 }: HeelSignalChartProps) {
   const primaryPoints = useMemo(
     () => buildHeelChartPoints(primarySamples ?? []),
@@ -73,7 +76,7 @@ export default function HeelSignalChart({
     () => buildHeelBuckets(comparisonPoints),
     [comparisonPoints],
   )
-  const range = useMemo(
+  const sampleRange = useMemo(
     () => resolveSignalRange(primaryPoints, comparisonPoints),
     [comparisonPoints, primaryPoints],
   )
@@ -82,7 +85,7 @@ export default function HeelSignalChart({
     [comparisonBuckets, primaryBuckets],
   )
 
-  if (range === null || domain === null || playbackTime === null) {
+  if (sampleRange === null || domain === null || playbackTime === null) {
     return (
       <section className="metric-chart metric-chart--empty" aria-label="HEEL chart unavailable">
         <strong>No HEEL track data for the selected Activities</strong>
@@ -90,6 +93,7 @@ export default function HeelSignalChart({
     )
   }
 
+  const range = startTimeReference?.range ?? sampleRange
   const primaryPath = buildHeelStepPath(primaryBuckets, range, domain)
   const comparisonPath = buildHeelStepPath(comparisonBuckets, range, domain)
   const midpoint = range.start + (range.end - range.start) / 2
@@ -109,7 +113,7 @@ export default function HeelSignalChart({
         </div>
       </div>
       <div className="metric-chart__canvas metric-chart__canvas--heel">
-        <div className="heel-signal-chart">
+        <div className={`heel-signal-chart${startTimeReference ? ' heel-signal-chart--start' : ''}`}>
           <div className="heel-signal-chart__y-axis" aria-hidden="true">
             <span className="heel-signal-chart__y-axis-maximum">{axisHeel(domain.maximum)}</span>
             {domain.maximum !== 0 && domain.minimum !== 0 && (
@@ -175,9 +179,15 @@ export default function HeelSignalChart({
             </svg>
           </div>
           <div className="heel-signal-chart__x-axis" aria-hidden="true">
-            <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
-            <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
-            <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+            {startTimeReference ? (
+              <StartSignalTimeAxis gunTime={startTimeReference.gunTime} range={range} />
+            ) : (
+              <>
+                <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
+                <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
+                <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -137,11 +137,11 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-async function mountViewer(accessKind: 'original' | 'temporary' = 'original') {
+async function mountViewer(accessKind: 'original' | 'temporary' = 'original', visibleSession = session) {
   const access = accessKind === 'original'
     ? { kind: 'original' as const, token: 'test' }
     : { kind: 'temporary' as const, token: 'test', expiresAt: new Date(Date.now() + 60_000).toISOString() }
-  await act(async () => root.render(<SessionViewer access={access} session={session} />))
+  await act(async () => root.render(<SessionViewer access={access} session={visibleSession} />))
   await choose('My track', 'a')
   await choose('Compare', '')
 }
@@ -160,6 +160,158 @@ const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-w
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
 
 describe('Race selection positions the replay at the race Start (#239)', () => {
+  it('adds only contextual SOG after Fleet activation and reconciles Comparison without moving replay', async () => {
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId,
+      samples: Array.from({ length: 901 }, (_, second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second),
+        dist: 0, sog: activityId === 'c' ? 12 : 5, cog: 90, hdg: 90, heel: null, trim: null,
+      })),
+    }))
+    await mountViewer('original', { ...session, activities: [
+      ...session.activities, { ...session.activities[0], id: 'c', sailor: { name: 'C', display_label: 'c@' } },
+    ] })
+    await choose('Compare', 'b')
+    expect(container.querySelector('.analysis-window__fleet-toggle')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    const playback = map.playbackTime
+    map.easeTo.mockClear()
+    const toggle = container.querySelector<HTMLButtonElement>('.analysis-window__fleet-toggle')!
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('[data-fleet-sog-activity]')).toBeNull()
+    const fetches = vi.mocked(api.getActivityTrackForAccess).mock.calls.length
+    await act(async () => toggle.click())
+    expect(container.querySelector('[data-fleet-sog-activity="c"]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-fleet-sog-activity]')).toHaveLength(1)
+    expect(map.playbackTime).toBe(playback)
+    expect(map.easeTo).not.toHaveBeenCalled()
+    expect(vi.mocked(api.getActivityTrackForAccess).mock.calls.length).toBe(fetches)
+    await choose('Compare', 'c')
+    expect(container.querySelector('[data-fleet-sog-activity="b"]')).not.toBeNull()
+    expect(container.querySelector('[data-fleet-sog-activity="c"]')).toBeNull()
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(14)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.analysis-window__fleet-toggle')).toBeNull()
+    expect(container.querySelector('[data-fleet-sog-activity]')).toBeNull()
+  })
+
+  it('shares explicit Start graduation across Track Analysis metrics, panel changes and Reset', async () => {
+    await mountViewer()
+    const metric = async (label: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(`.metric-options button[title="${label} time-series metric"]`)!.click())
+    }
+    await metric('SOG')
+    expect(container.querySelector('.start-signal-axis')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    expect(container.querySelectorAll('[data-start-signal-tick]')).toHaveLength(14)
+    expect(container.querySelector('[data-start-signal-tick="Gun"]')!.getAttribute('style')).toContain('71.428')
+    const playback = map.playbackTime
+    await metric('COG')
+    expect(container.querySelectorAll('[data-start-signal-tick]')).toHaveLength(14)
+    await act(async () => container.querySelector<HTMLButtonElement>('#analysis-maneuvers-button')!.click())
+    expect(container.querySelector('.start-signal-axis')).not.toBeNull()
+    expect(map.playbackTime).toBe(playback)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.start-signal-axis')).toBeNull()
+  })
+
+  it.each(['original', 'temporary'] as const)('focuses S1 then S2 directly from Start summary with %s access', async (accessKind) => {
+    await mountViewer(accessKind)
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:00:00')
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
+    map.easeTo.mockClear()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:01:40')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(14)
+    expect(container.querySelector('.analysis-window__relative-tick--gun')!.getAttribute('style')).toContain('71.428')
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1)])
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S2"]')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:20')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:15:00')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(13) // clipped at +100s
+    expect(container.querySelector('.analysis-window__relative-tick--gun')!.getAttribute('style')).toContain('75%')
+    expect(map.playbackTime).toBe(at(GUN_2))
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1), longitude(GUN_2)])
+    expect(container.querySelector('[data-start-analysis-row="S2"]')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps the relative scale across panel navigation and removes it on Reset', async () => {
+    await mountViewer()
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    const scale = container.querySelector('.analysis-window__relative-scale')
+    expect(scale).not.toBeNull()
+    const window = container.querySelector('.analysis-window__start-time')!.textContent
+    const playback = map.playbackTime
+    await act(async () => container.querySelector<HTMLButtonElement>('#analysis-maneuvers-button')!.click())
+    expect(container.querySelector('.analysis-window__relative-scale')).toBe(scale)
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe(window)
+    expect(map.playbackTime).toBe(playback)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+  })
+
+  it('does not show relative marks for passive single-gun selection', async () => {
+    await mountViewer()
+    await choose('Race', 'R1')
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+  })
+
+  it('keeps the original gun in the summary while a clipped Start seeks to available time', async () => {
+    recorded.b = (second) => second >= GUN_1 + 20
+    await mountViewer()
+    await choose('Compare', 'b')
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.textContent).toBe('S1 · 10:06:40 UTC')
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:07:00')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(4)
+    expect(map.playbackTime).toBe(at(GUN_1 + 20))
+    expect(focusedLongitudes().at(-1)).toBe(longitude(GUN_1 + 20))
+  })
+
+  it('retains a compatible explicit Start after P/C range reconciliation', async () => {
+    recorded.b = (second) => second >= GUN_1 + 110
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    await choose('Compare', 'b')
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:30')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it.each(['My track', 'Compare'] as const)('revalidates an explicit Start after a compatible %s track loads', async (selector) => {
+    recorded.b = (second) => second >= GUN_1 + 110
+    const fetchTrack = vi.mocked(api.getActivityTrackForAccess).getMockImplementation()!
+    let resolveTrack!: (value: Awaited<ReturnType<typeof fetchTrack>>) => void
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((access, id) => id === 'b'
+      ? new Promise((resolve) => { resolveTrack = resolve }) : fetchTrack(access, id))
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    await choose(selector, 'b')
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:01:40')
+    await act(async () => resolveTrack(await fetchTrack({ kind: 'original', token: 'test' }, 'b')))
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:30')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it.each(['My track', 'Compare'] as const)('clears an explicit Start after an incompatible %s track loads', async (selector) => {
+    recorded.b = (second) => second >= GUN_1 + 121
+    const fetchTrack = vi.mocked(api.getActivityTrackForAccess).getMockImplementation()!
+    let resolveTrack!: (value: Awaited<ReturnType<typeof fetchTrack>>) => void
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((access, id) => id === 'b'
+      ? new Promise((resolve) => { resolveTrack = resolve }) : fetchTrack(access, id))
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    await choose(selector, 'b')
+    await act(async () => resolveTrack(await fetchTrack({ kind: 'original', token: 'test' }, 'b')))
+    expect(container.querySelector('[data-start-analysis-row="S1"]')).toBeNull()
+    expect(container.querySelector('[data-start-analysis-detail="S1"]')).toBeNull()
+  })
+
   it.each(['original', 'temporary'] as const)('seeks to the Start, focuses the Primary boat and keeps Rn, stopped, with %s access', async (accessKind) => {
     await mountViewer(accessKind)
     expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
@@ -169,10 +321,10 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     map.easeTo.mockClear()
 
     await choose('Race', 'R1')
-    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(1)
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
-    expect(container.querySelector('.start-fleet > button')!.textContent).toContain('S1 10:06:40 UTC')
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
+    expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-start-selected-header]')).not.toBeNull()
+    expect(container.querySelector('[data-start-selected-header]')!.textContent).toContain('S1 10:06:40 UTC')
     expect(map.playbackTime).toBe(at(GUN_1))
     expect(raceValue()).toBe('R1')
     expect(playButton().getAttribute('aria-pressed')).toBe('false')
