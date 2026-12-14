@@ -2,6 +2,64 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.35 Californian — The Final Countdown
+
+### English
+
+This release brings Start selection, near-gun metrics and time context together for race debriefing, with an optional bounded Fleet SOG view.
+
+### Changed
+
+* The Start panel lists available Starts in chronological order independently of the current Analysis Window and wind reference. Selecting one focuses its available five-minute pre-gun to two-minute post-gun interval and seeks toward the gun within that interval. Start rows and their type filter leave Points of Sail; its wind segments remain available.
+* The selected Start has one compact metrics table with Primary and Comparison by default and optional Fleet rows. It shows recorded **SOG Gun** and **ΔSOG 15s** without requiring a start line; **Cross**, **Dist** and **Line** appear when a complete line exists. The existing near-gun Detail remains available on demand, collapsed by default.
+* During an explicitly selected Start, the shared Analysis Window and the SOG, COG, HEEL and TRIM time-series charts use gun-relative time marks while retaining the shared UTC window and replay. Compatible window brushing and panel navigation preserve that Start context; Reset or an incompatible interval clears it.
+
+### Added
+
+* An optional **Fleet** toggle, off by default, adds neutral SOG curves for authorized visible contextual Activities behind the selected pair in the shared Analysis Window during explicit Start context. Curves use the same time and speed scales and break at missing SOG or GPS gaps. This is a retained, bounded proof of concept.
+
+### Limitations
+
+* Fleet readings and curves are limited to the selected Start and available recorded evidence; other analytics still compare at most two Activities. There is no Viewer-created gun, configurable Start interval, separate profile chart or Start Breakdown. Further fleet-debrief research is separate pending work.
+
+### Issues
+
+- [#284](https://github.com/maxsail-project/tackbar/issues/284) — [#284] Extend Start Analysis with relative timeline, fleet profiles and interval breakdown
+
+### Validation
+
+The product owner accepted all six #284 increments and explicitly retained the Fleet SOG PoC. [SonarQube CI on the merged main commit](https://github.com/maxsail-project/tackbar/actions/runs/49369966478) passed for `5891e40`: 1,584 backend tests passed (2 skipped), 1,651 frontend tests passed (3 skipped), frontend typecheck, Quality Gate and production build. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests.
+
+---
+
+### Español
+
+Esta versión reúne la selección de Starts, las métricas próximas al gun y el contexto temporal para analizar las salidas, con una vista Fleet SOG opcional y limitada.
+
+### Cambiado
+
+* El panel Start enumera las Starts disponibles por orden cronológico, independientemente de la Analysis Window actual y de la referencia de viento. Seleccionar una centra el intervalo disponible desde cinco minutos antes hasta dos minutos después del gun y sitúa el replay hacia el gun dentro de ese intervalo. Las filas Start y su filtro de tipo salen de Points of Sail; sus segmentos de viento siguen disponibles.
+* La Start seleccionada tiene una única tabla compacta de métricas con Primary y Comparison por defecto y filas Fleet opcionales. Muestra **SOG Gun** y **ΔSOG 15s** registradas sin necesitar una línea de salida; **Cross**, **Dist** y **Line** aparecen cuando existe una línea completa. El Detail próximo al gun sigue disponible bajo demanda, contraído por defecto.
+* Durante una Start seleccionada explícitamente, la Analysis Window compartida y los gráficos temporales SOG, COG, HEEL y TRIM usan marcas relativas al gun y conservan la ventana UTC y el replay compartidos. Un ajuste compatible de la ventana y la navegación entre paneles conservan ese contexto; **Reset** o un intervalo incompatible lo desactivan.
+
+### Añadido
+
+* Un control **Fleet** opcional, desactivado por defecto, añade curvas SOG neutrales de Activities contextuales visibles y autorizadas detrás de la pareja seleccionada en la Analysis Window compartida durante una Start explícita. Las curvas usan las mismas escalas de tiempo y velocidad y se interrumpen ante SOG ausente o huecos GPS. Es una prueba de concepto limitada cuya continuidad se ha aprobado.
+
+### Limitaciones
+
+* Las lecturas y curvas Fleet se limitan a la Start seleccionada y a los datos registrados disponibles; los demás análisis siguen comparando como máximo dos Activities. No se crea un gun desde el Viewer ni hay intervalo Start configurable, gráfico Profile separado o Start Breakdown. La investigación adicional sobre análisis de flota es trabajo pendiente por separado.
+
+### Issues
+
+- [#284](https://github.com/maxsail-project/tackbar/issues/284) — [#284] Extend Start Analysis with relative timeline, fleet profiles and interval breakdown
+
+### Validación
+
+El responsable de producto aceptó los seis incrementos de #284 y decidió conservar explícitamente la prueba de concepto Fleet SOG. El [CI de SonarQube sobre el commit integrado en main](https://github.com/maxsail-project/tackbar/actions/runs/49369966478) pasó para `5891e40`: 1584 pruebas backend superadas (2 omitidas), 1651 pruebas frontend superadas (3 omitidas), typecheck del frontend, Quality Gate y build de producción. Durante la preparación se comprobaron la inclusión del Issue completado, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.34 Californian — Unzip and Sail
 
 ### English

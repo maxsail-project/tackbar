@@ -155,9 +155,11 @@ The Viewer offers:
   with synchronized replay on the map;
 * race shortcuts from available Vakaros timing or an attached course to focus
   that shared window, including a five-minute pre-start margin;
-* Start Analysis from inferred timer starts or an Admin-reviewed course gun
-  and start line, with recorded GPS evidence and neutral line-crossing and
-  around-the-gun readings when a start line exists;
+* Start Analysis from inferred timer starts or an Admin-reviewed course gun,
+  with a compact Start selector, recorded SOG at the gun and its change over
+  the preceding 15 seconds; line-crossing readings appear when a line exists;
+* gun-relative time marks in the shared Analysis Window and SOG, COG, HEEL and
+  TRIM charts while an explicit Start is selected;
 * one compact Start, Maneuvers and Points of Sail selector for the Viewer’s
   analysis panels;
 * SOG, COG, HEEL and TRIM signal charts and distributions;
@@ -169,8 +171,9 @@ The Viewer offers:
   historical conditions;
 * wind-relative segments and window analysis, including tack context and
   progress along the effective wind axis when evidence supports it;
-* other visible Activities as passive fleet context on the map and in a
-  bounded Start Fleet table; other analysis stays limited to two;
+* other visible Activities as passive fleet context on the map, in the selected
+  Start's bounded Fleet metrics, and optionally as SOG curves in the shared
+  Analysis Window during explicit Start context; other analysis stays limited to two;
 * optional Admin-reviewed course marks and start/finish lines shown at replay
   time.
 
@@ -459,9 +462,11 @@ El Viewer ofrece:
   o de un recorrido asociado para centrar esa ventana, incluidos cinco minutos
   previos a la salida;
 * Start Analysis a partir de salidas inferidas del temporizador o de la hora
-  de salida y la línea de un recorrido revisado en Admin, con datos GPS
-  registrados y lecturas neutrales del cruce y del entorno de la salida cuando
-  hay una línea de salida;
+  de salida de un recorrido revisado en Admin, con un selector compacto,
+  SOG registrada en el gun y su cambio durante los 15 segundos previos;
+  las lecturas del cruce aparecen cuando existe una línea;
+* marcas de tiempo relativas al gun en la Analysis Window compartida y en
+  los charts SOG, COG, HEEL y TRIM mientras se selecciona una Start explícita;
 * un selector compacto Start, Maneuvers y Points of Sail para los paneles de
   análisis del Viewer;
 * charts y distribuciones de señal SOG, COG, HEEL y TRIM;
@@ -474,8 +479,10 @@ El Viewer ofrece:
   existan, condiciones históricas;
 * segmentos y análisis de la ventana relativos al viento, incluidos el contexto
   de bordos y el avance sobre el eje de viento efectivo cuando hay evidencia;
-* otras Activities visibles como contexto pasivo de flota en el mapa y en una
-  tabla Fleet limitada a Start Analysis; el resto del análisis sigue limitado a dos;
+* otras Activities visibles como contexto pasivo de flota en el mapa, en las
+  métricas Fleet limitadas a la Start seleccionada y, opcionalmente, como curvas
+  SOG en la Analysis Window compartida durante una Start explícita; el resto
+  del análisis sigue limitado a dos;
 * balizas y líneas de salida y llegada de un recorrido revisado en Admin,
   cuando existen, mostradas según la hora del replay.
 
