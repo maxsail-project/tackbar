@@ -1,6 +1,7 @@
 import type { SailingMetric } from '../types/session'
 import type { TrackSample } from '../types/track'
 import CogSignalChart from './CogSignalChart'
+import type { StartSignalTimeReference } from './StartSignalTimeAxis'
 import HeelSignalChart from './HeelSignalChart'
 import SogSignalChart from './SogSignalChart'
 import TrimSignalChart from './TrimSignalChart'
@@ -12,6 +13,7 @@ interface MetricChartProps {
   playbackTime: number | null
   primaryLabel: string
   comparisonLabel?: string
+  startTimeReference?: StartSignalTimeReference
 }
 
 export default function MetricChart(props: MetricChartProps) {
@@ -23,6 +25,7 @@ export default function MetricChart(props: MetricChartProps) {
         playbackTime={props.playbackTime}
         primaryLabel={props.primaryLabel}
         comparisonLabel={props.comparisonLabel}
+        startTimeReference={props.startTimeReference}
       />
     )
   }
@@ -35,6 +38,7 @@ export default function MetricChart(props: MetricChartProps) {
         playbackTime={props.playbackTime}
         primaryLabel={props.primaryLabel}
         comparisonLabel={props.comparisonLabel}
+        startTimeReference={props.startTimeReference}
       />
     )
   }
@@ -47,6 +51,7 @@ export default function MetricChart(props: MetricChartProps) {
         playbackTime={props.playbackTime}
         primaryLabel={props.primaryLabel}
         comparisonLabel={props.comparisonLabel}
+        startTimeReference={props.startTimeReference}
       />
     )
   }
@@ -58,6 +63,7 @@ export default function MetricChart(props: MetricChartProps) {
       playbackTime={props.playbackTime}
       primaryLabel={props.primaryLabel}
       comparisonLabel={props.comparisonLabel}
+      startTimeReference={props.startTimeReference}
     />
   )
 }

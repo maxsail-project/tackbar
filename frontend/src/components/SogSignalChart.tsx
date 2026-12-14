@@ -14,6 +14,7 @@ import {
   type SogSignalRange,
 } from '../utils/metricChartData'
 import { formatGpsTime } from '../utils/replay'
+import StartSignalTimeAxis, { type StartSignalTimeReference } from './StartSignalTimeAxis'
 
 interface SogSignalChartProps {
   primarySamples: TrackSample[] | null
@@ -21,6 +22,7 @@ interface SogSignalChartProps {
   playbackTime: number | null
   primaryLabel: string
   comparisonLabel?: string
+  startTimeReference?: StartSignalTimeReference
 }
 
 const RAW_STYLE = {
@@ -72,6 +74,7 @@ export default function SogSignalChart({
   playbackTime,
   primaryLabel,
   comparisonLabel,
+  startTimeReference,
 }: SogSignalChartProps) {
   const primaryPoints = useMemo(
     () => buildSogChartPoints(primarySamples ?? []),
@@ -97,7 +100,7 @@ export default function SogSignalChart({
     () => buildSogTrendPoints(comparisonPoints),
     [comparisonPoints],
   )
-  const range = useMemo(
+  const sampleRange = useMemo(
     () => resolveSignalRange(primaryPoints, comparisonPoints),
     [comparisonPoints, primaryPoints],
   )
@@ -106,7 +109,7 @@ export default function SogSignalChart({
     [comparisonPoints, primaryPoints],
   )
 
-  if (range === null || playbackTime === null) {
+  if (sampleRange === null || playbackTime === null) {
     return (
       <section className="metric-chart metric-chart--empty" aria-label="SOG chart unavailable">
         <strong>No SOG track data for the selected Activities</strong>
@@ -114,6 +117,7 @@ export default function SogSignalChart({
     )
   }
 
+  const range = startTimeReference?.range ?? sampleRange
   const primaryRawPath = buildSogSignalPath(primaryRawPoints, range, maximumSog)
   const comparisonRawPath = buildSogSignalPath(comparisonRawPoints, range, maximumSog)
   const primarySmoothedPath = buildSogSignalPath(primarySmoothedPoints, range, maximumSog)
@@ -166,7 +170,7 @@ export default function SogSignalChart({
         </ul>
       </div>
       <div className="metric-chart__canvas metric-chart__canvas--sog">
-        <div className="sog-signal-chart">
+        <div className={`sog-signal-chart${startTimeReference ? ' sog-signal-chart--start' : ''}`}>
           <div className="sog-signal-chart__y-axis" aria-hidden="true">
             <span>{axisSog(maximumSog)}</span>
             <span>{axisSog(maximumSog / 2)}</span>
@@ -242,9 +246,15 @@ export default function SogSignalChart({
             </svg>
           </div>
           <div className="sog-signal-chart__x-axis" aria-hidden="true">
-            <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
-            <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
-            <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+            {startTimeReference ? (
+              <StartSignalTimeAxis gunTime={startTimeReference.gunTime} range={range} />
+            ) : (
+              <>
+                <time dateTime={new Date(range.start).toISOString()}>{formatGpsTime(range.start)}</time>
+                <time dateTime={new Date(midpoint).toISOString()}>{formatGpsTime(midpoint)}</time>
+                <time dateTime={new Date(range.end).toISOString()}>{formatGpsTime(range.end)}</time>
+              </>
+            )}
           </div>
         </div>
       </div>

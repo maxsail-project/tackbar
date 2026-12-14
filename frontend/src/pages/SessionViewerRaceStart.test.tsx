@@ -160,6 +160,26 @@ const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-w
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
 
 describe('Race selection positions the replay at the race Start (#239)', () => {
+  it('shares explicit Start graduation across Track Analysis metrics, panel changes and Reset', async () => {
+    await mountViewer()
+    const metric = async (label: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(`.metric-options button[title="${label} time-series metric"]`)!.click())
+    }
+    await metric('SOG')
+    expect(container.querySelector('.start-signal-axis')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"]')!.click())
+    expect(container.querySelectorAll('[data-start-signal-tick]')).toHaveLength(14)
+    expect(container.querySelector('[data-start-signal-tick="Gun"]')!.getAttribute('style')).toContain('71.428')
+    const playback = map.playbackTime
+    await metric('COG')
+    expect(container.querySelectorAll('[data-start-signal-tick]')).toHaveLength(14)
+    await act(async () => container.querySelector<HTMLButtonElement>('#analysis-maneuvers-button')!.click())
+    expect(container.querySelector('.start-signal-axis')).not.toBeNull()
+    expect(map.playbackTime).toBe(playback)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.start-signal-axis')).toBeNull()
+  })
+
   it.each(['original', 'temporary'] as const)('focuses S1 then S2 directly from Start summary with %s access', async (accessKind) => {
     await mountViewer(accessKind)
     expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:00:00')

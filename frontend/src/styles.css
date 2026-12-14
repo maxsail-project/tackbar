@@ -2907,6 +2907,56 @@ input:focus-visible {
   line-height: 1;
 }
 
+.sog-signal-chart--start,
+.cog-signal-chart--start,
+.heel-signal-chart--start,
+.trim-signal-chart--start {
+  grid-template-rows: minmax(0, 1fr) 44px;
+}
+
+.sog-signal-chart--start .sog-signal-chart__x-axis,
+.cog-signal-chart--start .cog-signal-chart__x-axis,
+.heel-signal-chart--start .heel-signal-chart__x-axis,
+.trim-signal-chart--start .trim-signal-chart__x-axis {
+  display: block;
+  padding-top: 3px;
+}
+
+.start-signal-axis {
+  width: 100%;
+  font-size: 10px;
+}
+
+.start-signal-axis__ticks {
+  position: relative;
+  height: 19px;
+}
+
+.start-signal-axis__tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: currentColor;
+}
+
+.start-signal-axis__tick-label {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.start-signal-axis__tick--left .start-signal-axis__tick-label { transform: none; }
+.start-signal-axis__tick--right .start-signal-axis__tick-label { left: auto; right: 0; transform: none; }
+
+.start-signal-axis__utc {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
 .metric-chart--empty {
   display: grid;
   place-content: center;

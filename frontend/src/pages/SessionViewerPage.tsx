@@ -1585,6 +1585,9 @@ export function SessionViewer({
                   ? formatActivityIdentity(comparisonActivity)
                   : undefined
               }
+              startTimeReference={activeStart && analysisWindow
+                ? { gunTime: activeStart.time, range: analysisWindow }
+                : undefined}
             />
           )}
       {analysisWindow !== null && (
