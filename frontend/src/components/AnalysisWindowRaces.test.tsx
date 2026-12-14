@@ -21,6 +21,22 @@ afterEach(async () => {
   unmount = null
 })
 
+it('allows Reset to leave Start context even when its clipped interval fills the available range', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const onLeaveStartContext = vi.fn()
+  const onRangeChange = vi.fn()
+  await act(async () => root.render(<AnalysisWindow availableRange={AVAILABLE} analysisWindow={AVAILABLE}
+    primarySamples={[]} onRangeChange={onRangeChange} hasStartContext onLeaveStartContext={onLeaveStartContext} />))
+  const reset = container.querySelector<HTMLButtonElement>('.analysis-window__reset')!
+  expect(reset.disabled).toBe(false)
+  await act(async () => reset.click())
+  expect(onLeaveStartContext).toHaveBeenCalledOnce()
+  expect(onRangeChange).toHaveBeenCalledWith(AVAILABLE)
+  unmount = async () => { await act(async () => root.unmount()); container.remove() }
+})
+
 /** Commits through the same clamping path as the Viewer and exposes an outside window change. */
 function Harness({ races, onRangeChange }: { races: InferredSessionRace[], onRangeChange: (range: AnalysisWindowRange) => void }) {
   const [analysisWindow, setAnalysisWindow] = useState<AnalysisWindowRange>(AVAILABLE)

@@ -103,6 +103,7 @@ import { inferSessionRaces } from '../utils/sessionRaces'
 import { visibleDeduplicatedSessionStartLines } from '../utils/sessionStartLines'
 import { mergeSessionStarts } from '../utils/courseStarts'
 import { deriveStartAnalysisRows } from '../utils/startAnalysis'
+import { buildStartIntervals, windowWithinStart, type StartInterval } from '../utils/startIntervals'
 import { prefersReducedMotion, revealMapIfNeeded } from '../utils/mapReveal'
 import type { PublicCourseContext } from '../types/course'
 
@@ -578,10 +579,16 @@ function reconcileViewerAnalysisWindow(
   currentWindow: AnalysisWindowRange | null,
   currentPlaybackTime: number,
   currentResetToken: number,
+  focusedStart: StartInterval | null,
 ): AnalysisWindowReconciliation {
-  const analysisWindow = availableRange === null
+  const reconciledWindow = availableRange === null
     ? null
     : reconcileAnalysisWindow(currentWindow, availableRange)
+  // If P/C reconciliation moves the window away from a still-available Start, keep
+  // that explicit Start on its newly clipped interval (#284 D7).
+  const analysisWindow = focusedStart !== null && !windowWithinStart(reconciledWindow, focusedStart)
+    ? { start: focusedStart.start, end: focusedStart.end }
+    : reconciledWindow
   return {
     availableRange,
     comparisonActivityId,
@@ -704,6 +711,7 @@ export function SessionViewer({
   const [analysisWindowState, setAnalysisWindow] = useState<AnalysisWindowRange | null>(
     primaryRange,
   )
+  const [selectedStart, setSelectedStart] = useState<{ label: string, time: number } | null>(null)
   const [windSegmentFilterResetToken, setWindSegmentFilterResetToken] = useState(0)
   // Bumped on every Analysis Window commit and Activity/available-range reconciliation (#211.1).
   const [maneuverSectorFilterResetTokenState, setManeuverSectorFilterResetToken] = useState(0)
@@ -715,6 +723,11 @@ export function SessionViewer({
   const [lastReconciliation, setLastReconciliation] = useState<AnalysisWindowReconciliation | null>(null)
   const primaryPending = primaryTrackState.activityId !== primaryActivityId
     || primaryTrackState.status === 'loading' || primaryTrackState.status === 'idle'
+  const comparisonPending = comparisonActivityId !== null && (
+    comparisonTrackState.activityId !== comparisonActivityId
+    || comparisonTrackState.status === 'loading' || comparisonTrackState.status === 'idle'
+  )
+  const coveragePending = primaryPending || comparisonPending
   const pendingReconciliation = (lastReconciliation === null || !primaryPending) && needsAnalysisWindowReconciliation(
     lastReconciliation,
     availableRange,
@@ -728,6 +741,9 @@ export function SessionViewer({
         analysisWindowState,
         playbackTimeState,
         maneuverSectorFilterResetTokenState,
+        selectedStart === null ? null : buildStartIntervals(sessionStarts, availableRange).find(
+          (start) => start.label === selectedStart.label && start.time === selectedStart.time,
+        ) ?? null,
       )
     : null
   if (pendingReconciliation !== null) {
@@ -970,6 +986,18 @@ export function SessionViewer({
     ),
     [comparisonActivityId, comparisonTrack, effectiveTwd, primaryTrack, sessionRaces, sessionStartLines, sessionStarts],
   )
+  const availableStarts = useMemo(
+    () => buildStartIntervals(sessionStarts, availableRange),
+    [sessionStarts, availableRange],
+  )
+  const selectedStartInterval = selectedStart === null ? null : availableStarts.find(
+    (start) => start.label === selectedStart.label && start.time === selectedStart.time,
+  ) ?? null
+  const activeStart = selectedStartInterval !== null && windowWithinStart(analysisWindow, selectedStartInterval)
+    ? selectedStart : null
+  useEffect(() => {
+    if (!coveragePending && selectedStart !== null && activeStart === null) setSelectedStart(null)
+  }, [coveragePending, selectedStart, activeStart])
   const startFleetTracks = useMemo(() => {
     const tracks = new Map(contextualTracks)
     // Selected tracks use the same ready-state evidence as the P/C summary.
@@ -1206,6 +1234,10 @@ export function SessionViewer({
     )
     if (nextTimeline === null) return
 
+    if (selectedStartInterval !== null && !windowWithinStart(nextTimeline.analysisWindow, selectedStartInterval)) {
+      setSelectedStart(null)
+    }
+
     setIsPlaying(nextTimeline.isPlaying)
     setMapFocusRequest(null)
     setManeuverSelectionHistory([null, null])
@@ -1221,6 +1253,14 @@ export function SessionViewer({
   function commitExternalAnalysisWindowRange(requestedRange: AnalysisWindowRange) {
     setWindSegmentFilterResetToken((token) => token + 1)
     commitAnalysisWindowRange(requestedRange)
+  }
+
+  function selectStartFromSummary(start: { label: string, time: number }) {
+    const interval = availableStarts.find((candidate) => candidate.label === start.label && candidate.time === start.time)
+    if (interval === undefined) return
+    commitExternalAnalysisWindowRange({ start: interval.start, end: interval.end })
+    setSelectedStart(start)
+    selectSessionStart(start, interval)
   }
 
   function openSharePanel() {
@@ -1436,6 +1476,8 @@ export function SessionViewer({
           setSpeed,
         )}
         onRangeChange={commitExternalAnalysisWindowRange}
+        onLeaveStartContext={() => setSelectedStart(null)}
+        hasStartContext={activeStart !== null}
         onManeuverSelect={selectManeuver}
         // A plain timeline tap seeks and focuses the Primary boat like a Start tap (#247).
         onTimelineTap={(time) => selectSessionStart({ time })}
@@ -1460,7 +1502,8 @@ export function SessionViewer({
         </div>
       )}
       {analysisWindow !== null && sessionStarts.length > 0 && (
-        <StartAnalysisSection rows={startAnalysisRows} analysisWindow={analysisWindow} onSelect={selectSessionStart}
+        <StartAnalysisSection rows={startAnalysisRows} analysisWindow={analysisWindow}
+          availableStarts={availableStarts} selectedStart={activeStart} onSelect={selectStartFromSummary}
           fleet={{ activities: session.activities, tracks: startFleetTracks, lines: sessionStartLines,
             primaryId: primaryActivityId, comparisonId: comparisonActivityId, onCompare: compareContextualActivity }}
           panel={{ expanded: openAnalysisPanel === 'start', id: 'analysis-start-panel', labelId: 'analysis-start-button' }} />
@@ -1497,8 +1540,6 @@ export function SessionViewer({
           primaryProgress={primaryWindProgress}
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
           segments={windSegments}
-          sessionStarts={sessionStarts}
-          availableRange={availableRange}
           analysisWindow={analysisWindow}
           onSegmentSelect={(range) => commitAnalysisWindowRange({ start: range.start, end: range.end })}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}

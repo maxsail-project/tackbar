@@ -9,6 +9,7 @@ import { START_ANALYSIS_CONFIG } from '../config/startAnalysis'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { UNAVAILABLE_START_METRICS, type StartAnalysisRow, type StartDetailTable } from '../utils/startAnalysis'
 import { START_FIXTURE_GUN } from '../utils/startAnalysisTestFixtures'
+import { buildStartIntervals } from '../utils/startIntervals'
 import StartAnalysisSection, {
   formatStartCross,
   formatStartDetailHeading,
@@ -148,21 +149,56 @@ describe('course Start source (#242)', () => {
     const container = summaryMarkup([rows[0], courseRow])
     const [vkx, fromCourse] = container.querySelectorAll('tbody')
     expect(vkx.querySelector('.start-analysis-table__start-source')).toBeNull()
-    expect(vkx.querySelector('button')!.getAttribute('aria-label')).toBe('Move replay to S1 gun at 10:00:00 UTC, inferred from race timer')
+    expect(vkx.querySelector('button')!.getAttribute('aria-label')).toBe('Focus S1 Start at 10:00:00 UTC, inferred from race timer')
     expect(fromCourse.querySelector('.start-analysis-table__start-source')!.textContent).toBe('Course · Admin')
-    expect(fromCourse.querySelector('button')!.getAttribute('aria-label')).toBe('Move replay to S2 gun at 10:10:00 UTC, Course · Admin')
+    expect(fromCourse.querySelector('button')!.getAttribute('aria-label')).toBe('Focus S2 Start at 10:10:00 UTC, Course · Admin')
     expect(caption(container)).toBe('Starts from course and race timer · times UTC')
   })
 
-  it('names the course source in the caption and empty text without inferred Starts', () => {
+  it('uses the source caption for course-only and inferred-only Starts', () => {
     expect(caption(summaryMarkup([courseRow]))).toBe('Starts from course · times UTC')
-    expect(caption(summaryMarkup(rows))).toBe('Starts inferred from race timer · times UTC')
-    const empty = summaryMarkup([courseRow], { start: 0, end: 1 })
-    expect(empty.querySelector('[data-start-analysis-empty]')!.textContent).toBe('No Start in the Analysis Window')
+    expect(caption(summaryMarkup([rows[0]]))).toBe('Starts inferred from race timer · times UTC')
   })
 })
 
 describe('StartAnalysisSection (#38.1)', () => {
+  it('shows one Start passively when its gun is in the window without navigating', async () => {
+    const onSelect = vi.fn()
+    const { container, unmount } = await mount([rows[0]], onSelect)
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
+    expect(onSelect).not.toHaveBeenCalled()
+    await unmount()
+  })
+
+  it('renders Note only when a listed Start has a note', () => {
+    const withoutNote = summaryMarkup([{ ...rows[0], shortTimingMs: null }])
+    expect(withoutNote.querySelector('th')?.textContent).not.toBe('Note')
+    expect(withoutNote.querySelector('[data-start-analysis-value="note"]')).toBeNull()
+    const withNote = summaryMarkup(rows)
+    expect([...withNote.querySelectorAll('thead th')].map((cell) => cell.textContent)).toContain('Note')
+  })
+
+  it('shows empty availability when inferred Starts have no eligible clipped interval', () => {
+    const container = document.createElement('div')
+    container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={fullWindow}
+      availableStarts={[]} onSelect={vi.fn()} />)
+    expect(container.querySelector('.start-analysis-section')).not.toBeNull()
+    expect(container.textContent).toContain('No available Start')
+    expect(container.querySelector('[data-start-analysis-row]')).toBeNull()
+  })
+
+  it('lists every available Start across a narrow window and retains explicit context without the gun', () => {
+    const availableStarts = buildStartIntervals(rows, { start: START_FIXTURE_GUN - 300_000, end: START_FIXTURE_GUN + 720_000 })
+    const container = document.createElement('div')
+    container.innerHTML = renderToStaticMarkup(<StartAnalysisSection rows={rows}
+      analysisWindow={{ start: START_FIXTURE_GUN - 200_000, end: START_FIXTURE_GUN - 100_000 }}
+      availableStarts={availableStarts} selectedStart={{ label: 'S1', time: START_FIXTURE_GUN }} onSelect={vi.fn()} />)
+    expect([...container.querySelectorAll('[data-start-analysis-row]')].map((row) => row.getAttribute('data-start-analysis-row'))).toEqual(['S1', 'S2'])
+    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('is a collapsed-by-default section with an accessible summary table', () => {
     const markup = renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={fullWindow} onSelect={vi.fn()} />)
     const container = document.createElement('div')
@@ -223,13 +259,7 @@ describe('StartAnalysisSection (#38.1)', () => {
     expect(cross(container.querySelector('[data-start-analysis-row="S2"] tr')!).textContent).toBe('—')
   })
 
-  it('renders the Note column only when a visible Start has a note', () => {
-    const s2Only = summaryMarkup(rows, { start: START_FIXTURE_GUN + 1, end: START_FIXTURE_GUN + 600_000 })
-    expect([...s2Only.querySelectorAll('[aria-label="Start summary"] thead th')].map((header) => header.textContent)).toEqual(['Activity', 'Start', 'Cross', 'Dist', 'Line', 'Fav'])
-    expect(s2Only.querySelector('[data-start-analysis-value="note"]')).toBeNull()
-    expect(cells(s2Only.querySelector('[data-start-analysis-role="primary"]')!)).toEqual(['P', 'S210:10:00', '—', '—', '—', '—'])
-    expect(summaryMarkup(rows).querySelectorAll('[data-start-analysis-value="note"]')).toHaveLength(2)
-  })
+
 
   it('shows only P rows without a Comparison and nothing without Starts', () => {
     const container = summaryMarkup(rows.map(withoutComparison))
@@ -245,7 +275,7 @@ describe('StartAnalysisSection (#38.1)', () => {
     expect([toggle.textContent, toggle.getAttribute('aria-expanded')]).toEqual(['Collapse', 'true'])
     const group = (label: string) => container.querySelector(`[data-start-analysis-row="${label}"]`)!
     const button = (label: string) => group(label).querySelector('button')!
-    expect(button('S1').getAttribute('aria-label')).toBe('Move replay to S1 gun at 10:00:00 UTC, inferred from race timer')
+    expect(button('S1').getAttribute('aria-label')).toBe('Focus S1 Start at 10:00:00 UTC, inferred from race timer')
     expect([button('S1'), button('S2')].map((item) => item.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
 
     await act(async () => group('S2').querySelector<HTMLElement>('[data-start-analysis-role="comparison"] td:last-child')!.click())
@@ -283,60 +313,6 @@ describe('StartAnalysisSection (#38.1)', () => {
     expect(detail()!.closest('[hidden]')).not.toBeNull()
     await act(async () => toggle.click())
     expect(detail()!.getAttribute('data-start-analysis-detail')).toBe('S2')
-    await unmount()
-  })
-})
-
-describe('Start Analysis Analysis Window filter (#38 D15)', () => {
-  const groups = (container: Element) => [...container.querySelectorAll('[data-start-analysis-row]')].map((group) => group.getAttribute('data-start-analysis-row'))
-
-  it('displays a sole Start without selecting or navigating, and updates as the window changes', async () => {
-    const { container, render, onSelect, unmount } = await mount(rows)
-    await render({ start: START_FIXTURE_GUN, end: START_FIXTURE_GUN + 1 })
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('[data-start-analysis-row="S1"]')!.classList.contains('start-analysis-table__start--selected')).toBe(true)
-    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
-    expect(onSelect).not.toHaveBeenCalled()
-    await render(fullWindow)
-    expect(container.querySelector('[data-start-analysis-detail]')).toBeNull()
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S2"] button')!.click())
-    await render({ start: START_FIXTURE_GUN + 1, end: START_FIXTURE_GUN + 600_000 })
-    expect(container.querySelector('[data-start-analysis-detail="S2"]')).not.toBeNull()
-    expect(onSelect).toHaveBeenCalledTimes(1)
-    await unmount()
-  })
-
-  it('lists only Starts whose gun lies inside the window, endpoints included', async () => {
-    const { container, render, unmount } = await mount(rows)
-    expect(groups(container)).toEqual(['S1', 'S2'])
-    await render({ start: START_FIXTURE_GUN + 1, end: START_FIXTURE_GUN + 600_000 })
-    expect(groups(container)).toEqual(['S2'])
-    await render({ start: START_FIXTURE_GUN, end: START_FIXTURE_GUN + 599_999 })
-    expect(groups(container)).toEqual(['S1'])
-    expect(container.querySelector('[data-start-analysis-empty]')).toBeNull()
-    await unmount()
-  })
-
-  it('keeps the section with the empty-window text when no Start is inside the window, or without a window', async () => {
-    const { container, render, unmount } = await mount(rows, vi.fn(), { start: START_FIXTURE_GUN + 1, end: START_FIXTURE_GUN + 599_999 })
-    expect(container.querySelector('section.start-analysis-section')).not.toBeNull()
-    expect(container.querySelector('table')).toBeNull()
-    expect(container.querySelector('[data-start-analysis-empty]')!.textContent).toBe('No inferred Start in the Analysis Window')
-    await render(null)
-    expect(container.querySelector('[data-start-analysis-empty]')).not.toBeNull()
-    await unmount()
-  })
-
-  it('clears the selection and hides the detailed table when the selected Start leaves the window', async () => {
-    const { container, render, unmount } = await mount(rows)
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
-    expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
-    await render({ start: START_FIXTURE_GUN + 300_000, end: START_FIXTURE_GUN + 600_000 })
-    expect(container.querySelector('[data-start-analysis-detail="S2"]')).not.toBeNull()
-    // The explicit selection is cleared: both Starts back in the window remain unselected.
-    await render(fullWindow)
-    expect(container.querySelector('[data-start-analysis-detail]')).toBeNull()
-    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('false')
     await unmount()
   })
 })

@@ -80,6 +80,9 @@ interface AnalysisWindowProps {
   primaryGaps?: TrackGap[]
   comparisonGaps?: TrackGap[]
   onRangeChange: (requestedRange: AnalysisWindowRange) => void
+  /** Reset and Race All leave an explicit Start context. */
+  onLeaveStartContext?: () => void
+  hasStartContext?: boolean
   onManeuverSelect?: (event: DisplayManeuver) => void
   onSessionStartSelect?: (start: InferredSessionStart) => void
   /** Plain timeline tap away from every Start and maneuver, at a UTC time in the window (#247). */
@@ -533,6 +536,8 @@ export default function AnalysisWindow({
   primaryGaps = [],
   comparisonGaps = [],
   onRangeChange,
+  onLeaveStartContext = () => undefined,
+  hasStartContext = false,
   onManeuverSelect = () => undefined,
   onSessionStartSelect = () => undefined,
   onTimelineTap = () => undefined,
@@ -773,7 +778,7 @@ export default function AnalysisWindow({
               onRangeChange(race.window)
               onRaceStartSelect({ time: race.startTime }, raceWindow)
             }}
-            onSelectAll={() => requestAnalysisWindowReset(availableRange, changeRangeClearingRace)}
+            onSelectAll={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
           />
           {replay && (
             <select
@@ -791,8 +796,8 @@ export default function AnalysisWindow({
             </select>
           )}
           <AnalysisWindowResetButton
-            disabled={isFullRange}
-            onReset={() => requestAnalysisWindowReset(availableRange, changeRangeClearingRace)}
+            disabled={isFullRange && !hasStartContext}
+            onReset={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
           />
         </div>
       </div>

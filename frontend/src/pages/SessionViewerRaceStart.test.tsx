@@ -160,6 +160,75 @@ const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-w
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
 
 describe('Race selection positions the replay at the race Start (#239)', () => {
+  it.each(['original', 'temporary'] as const)('focuses S1 then S2 directly from Start summary with %s access', async (accessKind) => {
+    await mountViewer(accessKind)
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:00:00')
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
+    map.easeTo.mockClear()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:01:40')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1)])
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S2"] button')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:20')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:15:00')
+    expect(map.playbackTime).toBe(at(GUN_2))
+    expect(focusedLongitudes()).toEqual([longitude(GUN_1), longitude(GUN_2)])
+    expect(container.querySelector('[data-start-analysis-row="S2"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps the original gun in the summary while a clipped Start seeks to available time', async () => {
+    recorded.b = (second) => second >= GUN_1 + 20
+    await mountViewer()
+    await choose('Compare', 'b')
+    expect(container.querySelector('[data-start-analysis-row="S1"] .start-analysis-table__start-time')!.textContent).toBe('10:06:40')
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:07:00')
+    expect(map.playbackTime).toBe(at(GUN_1 + 20))
+    expect(focusedLongitudes().at(-1)).toBe(longitude(GUN_1 + 20))
+  })
+
+  it('retains a compatible explicit Start after P/C range reconciliation', async () => {
+    recorded.b = (second) => second >= GUN_1 + 110
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    await choose('Compare', 'b')
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:30')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it.each(['My track', 'Compare'] as const)('revalidates an explicit Start after a compatible %s track loads', async (selector) => {
+    recorded.b = (second) => second >= GUN_1 + 110
+    const fetchTrack = vi.mocked(api.getActivityTrackForAccess).getMockImplementation()!
+    let resolveTrack!: (value: Awaited<ReturnType<typeof fetchTrack>>) => void
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((access, id) => id === 'b'
+      ? new Promise((resolve) => { resolveTrack = resolve }) : fetchTrack(access, id))
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    await choose(selector, 'b')
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:01:40')
+    await act(async () => resolveTrack(await fetchTrack({ kind: 'original', token: 'test' }, 'b')))
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:30')
+    expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it.each(['My track', 'Compare'] as const)('clears an explicit Start after an incompatible %s track loads', async (selector) => {
+    recorded.b = (second) => second >= GUN_1 + 121
+    const fetchTrack = vi.mocked(api.getActivityTrackForAccess).getMockImplementation()!
+    let resolveTrack!: (value: Awaited<ReturnType<typeof fetchTrack>>) => void
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation((access, id) => id === 'b'
+      ? new Promise((resolve) => { resolveTrack = resolve }) : fetchTrack(access, id))
+    await mountViewer()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    await choose(selector, 'b')
+    await act(async () => resolveTrack(await fetchTrack({ kind: 'original', token: 'test' }, 'b')))
+    expect(container.querySelector('[data-start-analysis-row="S1"]')).toBeNull()
+    expect(container.querySelector('[data-start-analysis-detail="S1"]')).toBeNull()
+  })
+
   it.each(['original', 'temporary'] as const)('seeks to the Start, focuses the Primary boat and keeps Rn, stopped, with %s access', async (accessKind) => {
     await mountViewer(accessKind)
     expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
@@ -169,7 +238,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     map.easeTo.mockClear()
 
     await choose('Race', 'R1')
-    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
     expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('[data-start-analysis-detail="S1"]')).not.toBeNull()
     expect(container.querySelector('.start-fleet > button')!.textContent).toContain('S1 10:06:40 UTC')
