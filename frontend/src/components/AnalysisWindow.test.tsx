@@ -84,6 +84,7 @@ function render({
   comparisonSamples,
   maneuvers = [],
   sessionStarts = [],
+  startGunTime = null,
   range = availableRange,
   window = selectedRange,
   replay = null,
@@ -99,6 +100,7 @@ function render({
   comparisonSamples?: TrackSample[]
   maneuvers?: DisplayManeuver[]
   sessionStarts?: InferredSessionStart[]
+  startGunTime?: number | null
   range?: AnalysisWindowRange
   window?: AnalysisWindowRange
   replay?: AnalysisWindowReplay | null
@@ -118,6 +120,7 @@ function render({
       comparisonSamples={comparisonSamples}
       maneuvers={maneuvers}
       sessionStarts={sessionStarts}
+      startGunTime={startGunTime}
       hasComparison={hasComparison}
       primaryMetrics={primaryMetrics}
       comparisonMetrics={comparisonMetrics}
@@ -132,6 +135,34 @@ function render({
 }
 
 describe('Analysis Window SOG timeline', () => {
+  it('adds non-interactive relative marks only for explicit Start context while keeping UTC and SOG', () => {
+    const gun = availableRange.start + 5_000
+    const passive = render({ primarySamples: [sample(0, 4), sample(10, 5)], window: availableRange,
+      sessionStarts: [{ label: 'S1', time: gun, activityIds: ['a'] }] })
+    expect(passive).not.toContain('analysis-window__relative-scale')
+    const focused = render({ primarySamples: [sample(0, 4), sample(10, 5)], window: availableRange,
+      sessionStarts: [{ label: 'S1', time: gun, activityIds: ['a'] }], startGunTime: gun })
+    expect(focused).toContain('analysis-window__relative-scale')
+    expect(focused).toContain('analysis-window__relative-tick--gun')
+    expect(focused).toContain('analysis-window__sog-line')
+    expect(focused).toContain('analysis-window__start-time')
+    expect(focused).toContain('analysis-window__end-time')
+    expect(focused).toContain('analysis-window__duration')
+    expect(readFileSync(new URL('../styles.css', import.meta.url), 'utf8'))
+      .toMatch(/\.analysis-window__relative-scale\s*\{[^}]*pointer-events:\s*none;/s)
+  })
+
+  it('keeps gun-relative ticks in a narrowed window that excludes the gun', () => {
+    const gun = availableRange.start + 300_000
+    const window = { start: gun - 50_000, end: gun - 20_000 }
+    const markup = render({ primarySamples: [], range: window, window, startGunTime: gun })
+    expect(markup).toContain('analysis-window__relative-scale')
+    expect(markup.match(/analysis-window__relative-tick"/g)).toHaveLength(2)
+    expect(markup).not.toContain('analysis-window__relative-tick--gun')
+    expect(markup).toContain('−45s')
+    expect(markup).toContain('−30s')
+  })
+
   it('shows only in-window Session Starts with two accessible controls and a full-height guide', () => {
     const sessionStarts: InferredSessionStart[] = [
       { label: 'S1', time: availableRange.start + 1_000, activityIds: ['a'] },

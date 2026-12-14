@@ -34,6 +34,7 @@ import {
 import type { DisplayManeuver } from '../utils/maneuverEvents'
 import { sessionStartsInWindow, type InferredSessionStart } from '../utils/sessionStarts'
 import type { InferredSessionRace } from '../utils/sessionRaces'
+import { buildStartTimelineTicks, startTimelineLabelOffsets } from '../utils/startTimeline'
 import { formatAverageSog } from '../utils/metricPresentation'
 import { formatSog } from '../utils/numberFormat'
 import {
@@ -68,6 +69,8 @@ interface AnalysisWindowProps {
   comparisonSamples?: TrackSample[]
   maneuvers?: DisplayManeuver[]
   sessionStarts?: InferredSessionStart[]
+  /** Original gun time only while an explicit Start context is active (#284.2). */
+  startGunTime?: number | null
   /** Ephemeral race shortcuts for the header Race control (#220). */
   sessionRaces?: InferredSessionRace[]
   hasComparison?: boolean
@@ -526,6 +529,7 @@ export default function AnalysisWindow({
   comparisonSamples = [],
   maneuvers = [],
   sessionStarts = [],
+  startGunTime = null,
   sessionRaces = [],
   hasComparison,
   primaryMetrics = null,
@@ -761,6 +765,8 @@ export default function AnalysisWindow({
   const playbackCursorPosition = replay === null
     ? null
     : playbackCursorPositionPercent(replay.playbackTime, analysisWindow)
+  const startTicks = startGunTime === null ? [] : buildStartTimelineTicks(startGunTime, analysisWindow)
+  const visibleStartLabels = startTimelineLabelOffsets(startTicks, timelineWidth || 320)
 
   return (
     <section className="content-section analysis-window" aria-labelledby="analysis-window-title">
@@ -814,74 +820,92 @@ export default function AnalysisWindow({
             {replay.isPlaying ? '❚❚' : '▶'}
           </button>
         )}
-        <div
-          ref={timelineRef}
-          className={`analysis-window__timeline${showsComparisonLane ? ' analysis-window__timeline--comparison' : ''}${sessionStartLayout.dense ? ' analysis-window__timeline--dense' : ''}`}
-          style={sessionStartLayout.dense ? { height: `${timelineHeight}px` } : undefined}
-          aria-label="SOG timeline; drag horizontally to select the Analysis Window"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={cancelPointerSelection}
-          onPointerLeave={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) cancelPointerSelection(event)
-          }}
-          onLostPointerCapture={cancelPointerSelection}
-          onKeyDownCapture={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') completedGestureWasDragRef.current = false
-          }}
-        >
-          <AnalysisWindowGapBands activityRole="primary" gaps={primaryGaps} analysisWindow={analysisWindow} />
-          <AnalysisWindowGapBands activityRole="comparison" gaps={visibleComparisonGaps} analysisWindow={analysisWindow} />
-          <svg viewBox={`0 0 1000 ${timelineHeight}`} preserveAspectRatio="none" aria-hidden="true">
-            {centralPrimaryPath && <path className="analysis-window__sog-line" d={centralPrimaryPath} style={{ stroke: ACTIVITY_COLORS.primary }} />}
-            {comparisonPath && <path className="analysis-window__sog-line" d={comparisonPath} style={{ stroke: ACTIVITY_COLORS.comparison }} />}
-          </svg>
-          {playbackCursorPosition !== null && (
-            <div
-              className="analysis-window__playback-cursor"
-              style={{ left: `${playbackCursorPosition}%` }}
-              aria-hidden="true"
-            />
-          )}
-          <div className="analysis-window__maneuver-markers">
-            {maneuversInWindow(maneuvers, analysisWindow)
-              .map((event) => (
-                <AnalysisWindowManeuverMarker
-                  key={`${event.activityRole}:${event.maneuver.start_time}:${event.maneuver.center_time}:${event.maneuver.end_time}`}
-                  event={event}
-                  position={positionPercent(event.centerTimeMs, analysisWindow)}
-                  onSelect={(selectedEvent) => {
-                    selectManeuverAfterPointerGesture(
-                      selectedEvent,
-                      completedGestureWasDragRef.current,
-                      onManeuverSelect,
-                    )
+        <div className="analysis-window__timeline-stack">
+          <div
+            ref={timelineRef}
+            className={`analysis-window__timeline${showsComparisonLane ? ' analysis-window__timeline--comparison' : ''}${sessionStartLayout.dense ? ' analysis-window__timeline--dense' : ''}`}
+            style={sessionStartLayout.dense ? { height: `${timelineHeight}px` } : undefined}
+            aria-label="SOG timeline; drag horizontally to select the Analysis Window"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={cancelPointerSelection}
+            onPointerLeave={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) cancelPointerSelection(event)
+            }}
+            onLostPointerCapture={cancelPointerSelection}
+            onKeyDownCapture={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') completedGestureWasDragRef.current = false
+            }}
+          >
+            <AnalysisWindowGapBands activityRole="primary" gaps={primaryGaps} analysisWindow={analysisWindow} />
+            <AnalysisWindowGapBands activityRole="comparison" gaps={visibleComparisonGaps} analysisWindow={analysisWindow} />
+            <svg viewBox={`0 0 1000 ${timelineHeight}`} preserveAspectRatio="none" aria-hidden="true">
+              {centralPrimaryPath && <path className="analysis-window__sog-line" d={centralPrimaryPath} style={{ stroke: ACTIVITY_COLORS.primary }} />}
+              {comparisonPath && <path className="analysis-window__sog-line" d={comparisonPath} style={{ stroke: ACTIVITY_COLORS.comparison }} />}
+            </svg>
+            {playbackCursorPosition !== null && (
+              <div
+                className="analysis-window__playback-cursor"
+                style={{ left: `${playbackCursorPosition}%` }}
+                aria-hidden="true"
+              />
+            )}
+            <div className="analysis-window__maneuver-markers">
+              {maneuversInWindow(maneuvers, analysisWindow)
+                .map((event) => (
+                  <AnalysisWindowManeuverMarker
+                    key={`${event.activityRole}:${event.maneuver.start_time}:${event.maneuver.center_time}:${event.maneuver.end_time}`}
+                    event={event}
+                    position={positionPercent(event.centerTimeMs, analysisWindow)}
+                    onSelect={(selectedEvent) => {
+                      selectManeuverAfterPointerGesture(
+                        selectedEvent,
+                        completedGestureWasDragRef.current,
+                        onManeuverSelect,
+                      )
+                      completedGestureWasDragRef.current = false
+                    }}
+                  />
+                ))}
+            </div>
+            <div className="analysis-window__session-starts">
+              {visibleSessionStarts
+                .map((start, index) => <AnalysisWindowSessionStartMarker
+                  key={start.label}
+                  start={start}
+                  position={positionPercent(start.time, analysisWindow)}
+                  controlOffsetPx={sessionStartLayout.placements[index].offsetPx}
+                  lane={sessionStartLayout.placements[index].lane}
+                  onSelect={(selectedStart) => {
+                    if (!completedGestureWasDragRef.current) onSessionStartSelect(selectedStart)
                     completedGestureWasDragRef.current = false
                   }}
-                />
+                />)}
+            </div>
+            {pointerSelection && (
+              <div
+                className="analysis-window__brush analysis-window__brush--provisional"
+                style={{ left: `${windowStartPercent}%`, width: `${windowEndPercent - windowStartPercent}%` }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          {startGunTime !== null && (
+            <div className="analysis-window__relative-scale" role="img" aria-label="Time relative to selected Start gun">
+              {startTicks.map((tick) => (
+                <span key={tick.offsetMs}
+                  className={`analysis-window__relative-tick${tick.offsetMs === 0 ? ' analysis-window__relative-tick--gun' : ''}`}
+                  style={{ left: `${tick.positionPercent}%` }} aria-hidden="true">
+                  {visibleStartLabels.has(tick.offsetMs) && (
+                    <span className="analysis-window__relative-label"
+                      style={{ transform: tick.positionPercent <= 5 ? 'translateX(0)' : tick.positionPercent >= 95 ? 'translateX(-100%)' : undefined }}>
+                      {tick.label}
+                    </span>
+                  )}
+                </span>
               ))}
-          </div>
-          <div className="analysis-window__session-starts">
-            {visibleSessionStarts
-              .map((start, index) => <AnalysisWindowSessionStartMarker
-                key={start.label}
-                start={start}
-                position={positionPercent(start.time, analysisWindow)}
-                controlOffsetPx={sessionStartLayout.placements[index].offsetPx}
-                lane={sessionStartLayout.placements[index].lane}
-                onSelect={(selectedStart) => {
-                  if (!completedGestureWasDragRef.current) onSessionStartSelect(selectedStart)
-                  completedGestureWasDragRef.current = false
-                }}
-              />)}
-          </div>
-          {pointerSelection && (
-            <div
-              className="analysis-window__brush analysis-window__brush--provisional"
-              style={{ left: `${windowStartPercent}%`, width: `${windowEndPercent - windowStartPercent}%` }}
-              aria-hidden="true"
-            />
+            </div>
           )}
         </div>
       </div>

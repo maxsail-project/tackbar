@@ -1453,6 +1453,7 @@ export function SessionViewer({
         comparisonGaps={comparisonTrackGaps}
         maneuvers={timelineManeuvers}
         sessionStarts={canReplay && availableRange !== null ? sessionStarts : []}
+        startGunTime={activeStart?.time ?? null}
         onSessionStartSelect={selectSessionStart}
         onRaceStartSelect={selectSessionStart}
         sessionRaces={sessionRaces}

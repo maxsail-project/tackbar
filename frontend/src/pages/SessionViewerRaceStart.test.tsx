@@ -168,14 +168,41 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
     expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:01:40')
     expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:08:40')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(14)
+    expect(container.querySelector('.analysis-window__relative-tick--gun')!.getAttribute('style')).toContain('71.428')
     expect(map.playbackTime).toBe(at(GUN_1))
     expect(focusedLongitudes()).toEqual([longitude(GUN_1)])
     await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S2"] button')!.click())
     expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:08:20')
     expect(container.querySelector('.analysis-window__end-time')!.textContent).toBe('10:15:00')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(13) // clipped at +100s
+    expect(container.querySelector('.analysis-window__relative-tick--gun')!.getAttribute('style')).toContain('75%')
     expect(map.playbackTime).toBe(at(GUN_2))
     expect(focusedLongitudes()).toEqual([longitude(GUN_1), longitude(GUN_2)])
     expect(container.querySelector('[data-start-analysis-row="S2"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps the relative scale across panel navigation and removes it on Reset', async () => {
+    await mountViewer()
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
+    const scale = container.querySelector('.analysis-window__relative-scale')
+    expect(scale).not.toBeNull()
+    const window = container.querySelector('.analysis-window__start-time')!.textContent
+    const playback = map.playbackTime
+    await act(async () => container.querySelector<HTMLButtonElement>('#analysis-maneuvers-button')!.click())
+    expect(container.querySelector('.analysis-window__relative-scale')).toBe(scale)
+    expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe(window)
+    expect(map.playbackTime).toBe(playback)
+    await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.click())
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+  })
+
+  it('does not show relative marks for passive single-gun selection', async () => {
+    await mountViewer()
+    await choose('Race', 'R1')
+    expect(container.querySelector('[data-start-analysis-row="S1"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
   })
 
   it('keeps the original gun in the summary while a clipped Start seeks to available time', async () => {
@@ -185,6 +212,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     expect(container.querySelector('[data-start-analysis-row="S1"] .start-analysis-table__start-time')!.textContent).toBe('10:06:40')
     await act(async () => container.querySelector<HTMLButtonElement>('[data-start-analysis-row="S1"] button')!.click())
     expect(container.querySelector('.analysis-window__start-time')!.textContent).toBe('10:07:00')
+    expect(container.querySelectorAll('.analysis-window__relative-tick')).toHaveLength(4)
     expect(map.playbackTime).toBe(at(GUN_1 + 20))
     expect(focusedLongitudes().at(-1)).toBe(longitude(GUN_1 + 20))
   })

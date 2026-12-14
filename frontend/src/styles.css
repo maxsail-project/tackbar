@@ -1335,6 +1335,43 @@ input:focus-visible {
   height: 132px;
 }
 
+.analysis-window__timeline-stack { min-width: 0; }
+
+.analysis-window__relative-scale {
+  position: relative;
+  height: 25px;
+  margin: 0 1px;
+  color: #52636b;
+  font-size: 0.57rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.analysis-window__relative-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 6px;
+  background: #899da3;
+}
+
+.analysis-window__relative-tick--gun {
+  width: 2px;
+  height: 9px;
+  background: #52636b;
+}
+
+.analysis-window__relative-label {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.analysis-window__relative-tick--gun .analysis-window__relative-label { font-weight: 800; }
+
 .analysis-window__replay-row {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
