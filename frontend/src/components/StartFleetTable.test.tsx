@@ -24,14 +24,44 @@ const context: StartFleetContext = { activities, lines, primaryId: 'p', comparis
 ]) }
 
 describe('bounded Start fleet (#250)', () => {
+  it('includes speed-only contextual Activities without line or TWD, retaining unavailable P/C', async () => {
+    const speedOnly = { ...context, lines: [], tracks: new Map([['n', { activity_id: 'n', samples: primary }]]) }
+    const fleet = deriveStartFleetRows(rows[0], speedOnly)
+    expect(fleet.map(({ activity }) => activity.id)).toEqual(['n', 'c', 'p'])
+    expect(fleet.find(({ activity }) => activity.id === 'n')!.metrics).toEqual(UNAVAILABLE_START_METRICS)
+    expect(fleet.find(({ activity }) => activity.id === 'n')!.speed).toEqual({ sogGunKnots: 5, deltaSog15sKnots: 1.5 })
+    expect(fleet.filter(({ activity }) => activity.id === 'p' || activity.id === 'c').every(({ speed }) => speed.sogGunKnots === null)).toBe(true)
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    await act(async () => root.render(<StartFleetTable {...speedOnly} start={rows[0]} />))
+    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(3)
+    expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—'])
+    await act(async () => root.unmount())
+  })
+
+  it('retains line columns when the line is valid but a selected Activity has no readings', async () => {
+    const unavailablePrimary = { ...context, tracks: new Map([['n', { activity_id: 'n', samples: primary }]]) }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    await act(async () => root.render(<StartFleetTable {...unavailablePrimary} start={rows[0]} />))
+    await act(async () => (container.querySelector('button') as HTMLElement).click())
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s', 'Cross', 'Dist', 'Line'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
+    expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—', '—', '—', '—'])
+    await act(async () => root.unmount())
+  })
+
   it('matches P/C values, omits unavailable neutral Activities and orders by identity labels', () => {
     const fleet = deriveStartFleetRows(rows[0], context)
     expect(fleet.map((row) => row.activity.id)).toEqual(['n', 'c', 'p'])
     expect(fleet.find((row) => row.activity.id === 'p')!.metrics).toEqual(rows[0].primary)
     expect(fleet.find((row) => row.activity.id === 'c')!.metrics).toEqual(rows[0].comparison)
     const noLine = deriveStartFleetRows(rows[0], { ...context, lines: [] })
-    expect(noLine.map((row) => row.activity.id)).toEqual(['c', 'p'])
+    expect(noLine.map((row) => row.activity.id)).toEqual(['n', 'c', 'p'])
     expect(noLine.every((row) => JSON.stringify(row.metrics) === JSON.stringify(UNAVAILABLE_START_METRICS))).toBe(true)
+    expect(noLine.every((row) => row.speed.sogGunKnots === 5)).toBe(true)
     expect(deriveStartFleetRows(rows[0], { ...context, tracks: new Map() }).map((row) => row.activity.id)).toEqual(['c', 'p'])
     const noCross = deriveStartFleetRows(rows[0], { ...context, tracks: new Map([
       ['n', { activity_id: 'n', samples: startFixtureSamples([[0, 5, 100], [1, 4, 100]]) }],
@@ -89,7 +119,12 @@ describe('bounded Start fleet (#250)', () => {
     const button = container.querySelector('[data-start-fleet-activity="n"] button')!
     expect(button.getAttribute('title')).toBe(activities[2].boat!.sail_number)
     expect(button.getAttribute('aria-label')).toBe(button.getAttribute('title'))
-    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'Cross', 'Dist', 'Line'])
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s', 'Cross', 'Dist', 'Line'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
+    const speedCells = container.querySelectorAll('[data-start-fleet-activity="n"] td')
+    expect([speedCells[0].textContent, speedCells[1].textContent]).toEqual(['5.0 kt', '+1.5 kt'])
+    expect(speedCells[0].getAttribute('aria-label')).toBe('SOG at gun 5.0 knots')
+    expect(speedCells[1].getAttribute('aria-label')).toBe('SOG change from 15 seconds before gun to gun +1.5 knots')
     await click('[data-start-fleet-activity="n"] button')
     expect(onCompare).not.toHaveBeenCalled()
     expect(container.querySelector('.contextual-activity-affordance strong')!.textContent).toBe(activities[2].boat!.sail_number)
@@ -101,6 +136,7 @@ describe('bounded Start fleet (#250)', () => {
   it('counts filtered rows while collapsed and reuses them until a calculation input changes', async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     const derive = vi.spyOn(startAnalysis, 'deriveStartActivityMetrics')
+    const deriveSpeed = vi.spyOn(startAnalysis, 'deriveStartSpeedMetrics')
     const container = document.createElement('div')
     const root = createRoot(container)
     let start = rows[0]
@@ -110,20 +146,26 @@ describe('bounded Start fleet (#250)', () => {
     ))
     await render()
     expect(derive).toHaveBeenCalledTimes(3)
+    expect(deriveSpeed).toHaveBeenCalledTimes(3)
     expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (3 boats) · S1 10:00:00 UTC')
     expect(container.querySelector('table')).toBeNull()
     await act(async () => (container.querySelector('button') as HTMLElement).click())
     expect(derive).toHaveBeenCalledTimes(3)
+    expect(deriveSpeed).toHaveBeenCalledTimes(3)
     expect(container.querySelectorAll('tbody tr')).toHaveLength(3)
     await render()
     expect(derive).toHaveBeenCalledTimes(3)
+    expect(deriveSpeed).toHaveBeenCalledTimes(3)
     await act(async () => (container.querySelector('button') as HTMLElement).click())
     expect(derive).toHaveBeenCalledTimes(3)
+    expect(deriveSpeed).toHaveBeenCalledTimes(3)
     const expectRecalculation = async (calls: number) => {
       await render()
       expect(derive).toHaveBeenCalledTimes(calls)
+      expect(deriveSpeed).toHaveBeenCalledTimes(calls)
       await render()
       expect(derive).toHaveBeenCalledTimes(calls)
+      expect(deriveSpeed).toHaveBeenCalledTimes(calls)
     }
     inputs = { ...inputs, tracks: new Map(inputs.tracks) }
     await expectRecalculation(6)
@@ -138,12 +180,13 @@ describe('bounded Start fleet (#250)', () => {
     await expectRecalculation(18)
     start = { ...start, time: time + 1 }
     await expectRecalculation(21)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (1 boat) · S1 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S1 10:00:00 UTC')
     start = { ...start, label: 'S2' }
     await expectRecalculation(24)
-    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (1 boat) · S2 10:00:00 UTC')
+    expect(container.querySelector('.start-fleet > button')!.textContent).toBe('Fleet (4 boats) · S2 10:00:00 UTC')
     await act(async () => root.unmount())
     derive.mockRestore()
+    deriveSpeed.mockRestore()
   })
 
   it('uses duplicate suffixes in text, tooltips and accessible names with inline role slots', async () => {

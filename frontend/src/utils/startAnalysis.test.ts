@@ -9,6 +9,7 @@ import {
   deriveStartAnalysisRows,
   deriveStartDetailTable,
   deriveStartLineBias,
+  deriveStartSpeedMetrics,
   measureStartLinePosition,
   nearestStartSampleIndex,
   prepareStartSamples,
@@ -104,6 +105,46 @@ describe('gun sample (#38 D10 tolerance)', () => {
     expect(nearestStartSampleIndex(samples, gun + 1_750, 0)).toBe(-1)
     samples[0].valid = false
     expect(nearestStartSampleIndex(samples, gun, 1_000)).toBe(1)
+  })
+})
+
+describe('selected Start Fleet speed readings (#284 D9)', () => {
+  const speed = (points: StartFixturePoint[]) => deriveStartSpeedMetrics(prepareStartSamples(startFixtureSamples(points)), gun)
+
+  it('uses the Start Detail samples at Gun and −15s, with inclusive tolerance and earlier ties', () => {
+    const points: StartFixturePoint[] = Array.from({ length: 16 }, (_, index) => [index - 15, 5, 100, 4 + index / 10])
+    const samples = startFixtureSamples(points)
+    const reading = deriveStartSpeedMetrics(prepareStartSamples(samples), gun)
+    const detail = deriveStartDetailTable(prepareStartSamples(samples), undefined, null, gun)
+    expect(reading.sogGunKnots).toBe(detail.rows.find((row) => row.indicator.id === 'sog')!.values[2])
+    expect(reading.sogGunKnots).toBe(5.5)
+    expect(reading.deltaSog15sKnots).toBeCloseTo(1.5)
+    const tie = startFixtureSamples([[-16, 5, 100, 3], [-14, 5, 100, 7], [-8, 5, 100, 5], [-1, 5, 100, 4], [1, 5, 100, 8]])
+    expect(deriveStartSpeedMetrics(prepareStartSamples(tie), gun)).toEqual({ sogGunKnots: 4, deltaSog15sKnots: 1 })
+    expect(speed([[-16.001, 5, 100, 3], [1.001, 5, 100, 8]])).toEqual({ sogGunKnots: null, deltaSog15sKnots: null })
+  })
+
+  it('accepts positive, negative and zero changes from unrounded SOG', () => {
+    const points = (before: number, atGun: number): StartFixturePoint[] => Array.from({ length: 16 }, (_, index) =>
+      [index - 15, 5, 100, index === 0 ? before : index === 15 ? atGun : 5])
+    expect(speed(points(4.04, 4.16)).deltaSog15sKnots).toBeCloseTo(0.12)
+    expect(speed(points(5, 4)).deltaSog15sKnots).toBe(-1)
+    expect(speed(points(4, 4)).deltaSog15sKnots).toBe(0)
+  })
+
+  it('keeps SOG Gun independent of line/TWD and does not fall back from missing recorded SOG', () => {
+    const missingGun = startFixtureSamples([[-15, 5, 100, 4], [-1, 5, 100, 6], [0, 5, 100, 5]])
+    missingGun[2].sog = null
+    expect(deriveStartSpeedMetrics(prepareStartSamples(missingGun), gun)).toEqual({ sogGunKnots: null, deltaSog15sKnots: null })
+    const missingBefore = startFixtureSamples([[-15, 5, 100, 4], [0, 5, 100, 5]])
+    missingBefore[0].sog = null
+    expect(deriveStartSpeedMetrics(prepareStartSamples(missingBefore), gun)).toEqual({ sogGunKnots: 5, deltaSog15sKnots: null })
+  })
+
+  it('rejects gaps between selected samples but accepts a fully recorded 15-second span', () => {
+    expect(speed([[-15, 5, 100, 4], [-5, 5, 100, 4.5], [0, 5, 100, 5]])).toEqual({ sogGunKnots: 5, deltaSog15sKnots: 1 })
+    expect(speed([[-15, 5, 100, 4], [-4, 5, 100, 4.5], [0, 5, 100, 5]])).toEqual({ sogGunKnots: 5, deltaSog15sKnots: null })
+    expect(speed([[-15, 5, 100, 4], [0, 5, 100, 5]])).toEqual({ sogGunKnots: 5, deltaSog15sKnots: null })
   })
 })
 

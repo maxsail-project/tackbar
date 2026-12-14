@@ -28,6 +28,17 @@ export interface StartActivityMetrics {
   sogCrossKnots: number | null
 }
 
+/** Line-independent recorded speed readings for the selected Start Fleet (#284 D9). */
+export interface StartSpeedMetrics {
+  sogGunKnots: number | null
+  deltaSog15sKnots: number | null
+}
+
+export const UNAVAILABLE_START_SPEED_METRICS: Readonly<StartSpeedMetrics> = {
+  sogGunKnots: null,
+  deltaSog15sKnots: null,
+}
+
 /** One summary row group per inferred Start: P values and, when a Comparison is selected, C values. */
 export interface StartAnalysisRow {
   label: string
@@ -331,6 +342,27 @@ export function startOffsetSampleIndex(
   if (index < 0) return -1
   const sampleTime = samples[index].time
   return isTrackGapInterval(Math.min(sampleTime, time), Math.max(sampleTime, time)) ? -1 : index
+}
+
+/** D9: use the same selected recorded samples as Start Detail, never interpolating or crossing a canonical gap. */
+export function deriveStartSpeedMetrics(
+  samples: readonly StartSample[],
+  gun: number,
+  config: StartAnalysisConfig = START_ANALYSIS_CONFIG,
+): StartSpeedMetrics {
+  const gunIndex = startOffsetSampleIndex(samples, gun, config)
+  const beforeIndex = startOffsetSampleIndex(samples, gun - 15_000, config)
+  const sogGunKnots = gunIndex < 0 ? null : samples[gunIndex].sog
+  const sogBefore = beforeIndex < 0 ? null : samples[beforeIndex].sog
+  if (sogGunKnots === null || sogBefore === null || beforeIndex >= gunIndex) {
+    return { sogGunKnots, deltaSog15sKnots: null }
+  }
+  for (let index = beforeIndex + 1; index <= gunIndex; index += 1) {
+    if (isTrackGapInterval(samples[index - 1].time, samples[index].time)) {
+      return { sogGunKnots, deltaSog15sKnots: null }
+    }
+  }
+  return { sogGunKnots, deltaSog15sKnots: sogGunKnots - sogBefore }
 }
 
 type StartDetailReader =
