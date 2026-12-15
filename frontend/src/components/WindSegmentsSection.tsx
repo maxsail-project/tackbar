@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { formatGpsTime } from '../utils/replay'
+import type { InferredSessionRace } from '../utils/sessionRaces'
 import { formatWindClassification, type WindWindowClassification } from '../utils/windContext'
+import { windSegmentRaceLabel } from '../utils/windSegmentRaces'
 import {
   formatWindSegmentKind,
   type WindSegment,
@@ -11,10 +13,12 @@ import {
 import { formatAnalysisWindowDuration } from './AnalysisWindow'
 
 interface WindSegmentsListProps {
-  /** P-referenced wind segments over P's full track in the available range (#192.3). */
+  /** Whole P segments in the retained external Analysis Window scope (#291 D1, D4). */
   segments: WindSegment[]
-  /** Marks the selected and partial rows only; it never narrows the list or the counts (#280 D1, D4). */
+  /** Actual shared Analysis Window; marks selected and partial rows independently of list scope. */
   analysisWindow: AnalysisWindowRange | null
+  /** Existing ephemeral race shortcuts, including their pre-start margins. */
+  sessionRaces?: InferredSessionRace[]
   /** Receives the bounds of the activated wind segment. */
   onSegmentSelect: (range: AnalysisWindowRange) => void
   /** Changing this (the Primary Activity) resets the type filter to All. */
@@ -32,6 +36,7 @@ interface WindSegmentRow {
   range: AnalysisWindowRange
   clipped: boolean
   comparison?: WindWindowClassification
+  race: string | null
 }
 
 export type WindSegmentFilter = 'all' | WindSegmentKind
@@ -72,17 +77,19 @@ export default function WindSegmentsList({
   onSegmentSelect,
   filterResetKey,
   comparisonSegmentClassifications,
+  sessionRaces = [],
 }: WindSegmentsListProps) {
   // Ephemeral filter, tied to the Primary it was chosen for; a new Primary falls back to All.
   const [filterState, setFilterState] = useState<{ key: string, value: WindSegmentFilter }>({ key: filterResetKey, value: 'all' })
 
-  // All of P's segments, whatever the Analysis Window, so selecting a row never shrinks the list (#280 D1).
+  // The caller supplies the externally scoped population; the actual window only marks rows.
   const windRows: WindSegmentRow[] = segments.map((segment, index) => ({
     key: `${segment.start}:${segment.end}`,
     type: segment.kind,
     range: segment,
     clipped: false,
     comparison: comparisonSegmentClassifications?.[index],
+    race: windSegmentRaceLabel(segment, sessionRaces),
   }))
   const listed = windRows
   const counts = new Map<WindSegmentFilter, number>(FILTERS.map((filter) => [
@@ -130,10 +137,11 @@ export default function WindSegmentsList({
                 <th scope="col" className="wind-segments__segment-column" aria-label="P segment">P</th>
                 <th scope="col">Time (UTC)</th>
                 <th scope="col">Duration</th>
+                <th scope="col" className="wind-segments__race-column">Race</th>
                 {comparisonSegmentClassifications !== undefined && <th scope="col" aria-label="C segment">C</th>}
               </tr></thead>
               <tbody>
-                {visible.map(({ key, type, range, clipped, comparison }) => {
+                {visible.map(({ key, type, range, clipped, comparison, race }) => {
                   const current = matchesWindow(range, analysisWindow)
                   const partial = clipped || isPartlyOutsideWindow(range, analysisWindow)
                   const label = filterFullLabel(type)
@@ -160,6 +168,7 @@ export default function WindSegmentsList({
                       </td>
                       <td>{time}</td>
                       <td>{formatAnalysisWindowDuration(range.end - range.start)}</td>
+                      <td className="wind-segments__race-column">{race ?? '—'}</td>
                       {comparisonSegmentClassifications !== undefined && (
                         <td
                           data-wind-segment-comparison

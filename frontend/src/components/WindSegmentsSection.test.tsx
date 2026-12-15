@@ -25,12 +25,12 @@ describe('WindSegmentsList', () => {
     expect(formatWindSegmentCount(0)).toBe('0 segments')
   })
 
-  it('lists Segment, Time and Duration in page flow, with secondary Unclassified rows and the current window highlighted', () => {
+  it('lists P, Time, Duration and Race in page flow, with secondary Unclassified rows and the current window highlighted', () => {
     const markup = renderToStaticMarkup(<WindSegmentsList
       segments={segments} analysisWindow={{ start: t0, end: t0 + 820_000 }} onSegmentSelect={vi.fn()} filterResetKey="a"
     />)
     const content = text(markup)
-    expect(content).toContain('P Time (UTC) Duration')
+    expect(content).toContain('P Time (UTC) Duration Race')
     expect(content).toContain('Unclassified 11:30:00–11:35:00 5m00s')
     expect(content).toContain('Upwind 11:35:00–11:41:10 6m10s')
     expect(content).toContain('Reaching 11:41:55–11:43:40 1m45s')
@@ -53,10 +53,10 @@ describe('WindSegmentsList', () => {
       comparisonSegmentClassifications={['unavailable', 'upwind', 'mixed', 'reaching']}
     />)
     const content = text(markup)
-    expect(content).toContain('P Time (UTC) Duration C')
-    expect(content).toContain('Unclassified 11:30:00–11:35:00 5m00s Unavailable')
-    expect(content).toContain('Upwind 11:35:00–11:41:10 6m10s Upwind')
-    expect(content).toContain('Unclassified 11:41:10–11:41:55 45s Mixed')
+    expect(content).toContain('P Time (UTC) Duration Race C')
+    expect(content).toContain('Unclassified 11:30:00–11:35:00 5m00s — Unavailable')
+    expect(content).toContain('Upwind 11:35:00–11:41:10 6m10s — Upwind')
+    expect(content).toContain('Unclassified 11:41:10–11:41:55 45s — Mixed')
     expect(markup.match(/data-wind-segment-comparison/g)).toHaveLength(4)
   })
 
@@ -83,6 +83,22 @@ describe('WindSegmentsList', () => {
     expect(markup).not.toContain('Analysis Window')
   })
 
+  it('shows stable race references and the missing-value dash regardless of the actual window', () => {
+    const races = [{ label: 'R2', startTime: t0 + 300_000, endTime: t0 + 715_000,
+      window: { start: t0, end: t0 + 715_000 } }]
+    const render = (window: AnalysisWindowRange) => renderToStaticMarkup(<WindSegmentsList
+      segments={segments} analysisWindow={window} sessionRaces={races}
+      onSegmentSelect={vi.fn()} filterResetKey="a"
+    />)
+    for (const window of [{ start: t0, end: t0 + 820_000 }, { start: t0 + 300_000, end: t0 + 670_000 }]) {
+      const markup = render(window)
+      expect(markup).toContain('>Race</th>')
+      expect(text(markup)).toContain('Unclassified 11:30:00–11:35:00 5m00s R2')
+      expect(text(markup)).toContain('Upwind 11:35:00–11:41:10 6m10s R2')
+      expect(text(markup)).toContain('Reaching 11:41:55–11:43:40 1m45s —')
+    }
+  })
+
   it('selects a segment from its row button', async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     const onSegmentSelect = vi.fn()
@@ -97,7 +113,7 @@ describe('WindSegmentsList', () => {
     container.remove()
   })
 
-  it('lists all segments whatever the window, marks partial only overlapping ones and selects full segment bounds', async () => {
+  it('marks partial only against the actual window and selects full segment bounds within a retained list', async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     const onSegmentSelect = vi.fn()
     const container = document.createElement('div')

@@ -4014,6 +4014,11 @@ input:focus-visible {
 }
 .wind-segments__table th:nth-child(3),
 .wind-segments__table td:nth-child(3) { text-align: right; }
+.wind-segments__race-column {
+  width: 1%;
+  text-align: center;
+  white-space: nowrap;
+}
 .wind-segments__segment-column {
   width: 1%;
   min-width: 104px;

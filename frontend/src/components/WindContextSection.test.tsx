@@ -406,15 +406,15 @@ describe('WindContextSection', () => {
     expect(body).not.toContain('Reset TWD')
   })
 
-  it('counts all of P segments in the summary and filter, whatever the Analysis Window', () => {
+  it('uses the externally scoped P population for both summary and filter counts', () => {
     const markup = renderToStaticMarkup(<WindContextSection
       effectiveTwd={{ degrees: 105, source: 'modelled' }} displayDegrees={105} primary={upwind}
-      segments={segments} analysisWindow={{ start: t0 + 10_000, end: t0 + 60_000 }}
+      segments={segments.slice(0, 1)} analysisWindow={{ start: t0 + 10_000, end: t0 + 60_000 }}
     />)
     const [header, body] = markup.split('hidden=""')
-    expect(text(header)).toContain('Points of Sail 2 segments · TWD 105° · Upwind')
-    expect(text(body)).toContain('All 2 Up 1 Reach 1 Down 0 Other 0')
-    expect(body.match(/data-wind-segment="/g)).toHaveLength(2)
+    expect(text(header)).toContain('Points of Sail 1 segment · TWD 105° · Upwind')
+    expect(text(body)).toContain('All 1 Up 1 Reach 0 Down 0 Other 0')
+    expect(body.match(/data-wind-segment="/g)).toHaveLength(1)
     expect(body).not.toContain('Reset wind segments')
   })
 

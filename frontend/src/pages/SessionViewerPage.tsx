@@ -711,6 +711,9 @@ export function SessionViewer({
   const [analysisWindowState, setAnalysisWindow] = useState<AnalysisWindowRange | null>(
     primaryRange,
   )
+  // Presentation scope follows external window commits, but segment navigation changes only
+  // the analytical window (#291 D4).
+  const [windSegmentListScopeState, setWindSegmentListScope] = useState<AnalysisWindowRange | null>(primaryRange)
   const [selectedStart, setSelectedStart] = useState<{ label: string, time: number } | null>(null)
   const [windSegmentFilterResetToken, setWindSegmentFilterResetToken] = useState(0)
   // Bumped on every Analysis Window commit and Activity/available-range reconciliation (#211.1).
@@ -755,12 +758,16 @@ export function SessionViewer({
     setManeuverSelectionHistory(pendingReconciliation.maneuverSelectionHistory)
     setManeuverSectorFilterResetToken(pendingReconciliation.maneuverSectorFilterResetToken)
     setAnalysisWindow(pendingReconciliation.analysisWindow)
+    setWindSegmentListScope(pendingReconciliation.analysisWindow)
     setPlaybackTime(pendingReconciliation.playbackTime)
   }
   // The rest of this pass already reads the reconciled values, so memoized results computed
   // here are reused unchanged by React's immediate re-render.
   const analysisWindow = pendingReconciliation === null
     ? analysisWindowState
+    : pendingReconciliation.analysisWindow
+  const windSegmentListScope = pendingReconciliation === null
+    ? windSegmentListScopeState
     : pendingReconciliation.analysisWindow
   const playbackTime = pendingReconciliation === null
     ? playbackTimeState
@@ -1056,16 +1063,22 @@ export function SessionViewer({
     ),
     [availableRange, primaryTrack, segmentTwdAtTime],
   )
+  const scopedWindSegments = useMemo(
+    () => windSegmentListScope === null ? [] : windSegments.filter((segment) => (
+      segment.start < windSegmentListScope.end && segment.end > windSegmentListScope.start
+    )),
+    [windSegmentListScope, windSegments],
+  )
   // Isolated C column (#192.3 option C): remove this memo and its prop to drop the column.
   const comparisonSegmentClassifications = useMemo(
     () => comparisonActivityId === null
       ? undefined
-      : windSegments.map((segment) => classifySegmentInterval(
+      : scopedWindSegments.map((segment) => classifySegmentInterval(
           comparisonTrack?.samples ?? [],
           segment,
           segmentTwdAtTime,
         )),
-    [comparisonActivityId, comparisonTrack, segmentTwdAtTime, windSegments],
+    [comparisonActivityId, comparisonTrack, scopedWindSegments, segmentTwdAtTime],
   )
   // Per-maneuver wind sector context (#211.1): entry/exit course references of each maneuver's
   // own track against the segment TWD reference at its center time; null without a TWD reference.
@@ -1225,14 +1238,14 @@ export function SessionViewer({
     setManualTwdDegrees(null)
   }
 
-  function commitAnalysisWindowRange(requestedRange: AnalysisWindowRange) {
-    if (availableRange === null) return
+  function commitAnalysisWindowRange(requestedRange: AnalysisWindowRange): AnalysisWindowRange | null {
+    if (availableRange === null) return null
     const nextTimeline = commitSessionTimelineWindow(
       requestedRange,
       availableRange,
       playbackTimeRef.current,
     )
-    if (nextTimeline === null) return
+    if (nextTimeline === null) return null
 
     if (selectedStartInterval !== null && !windowWithinStart(nextTimeline.analysisWindow, selectedStartInterval)) {
       setSelectedStart(null)
@@ -1246,13 +1259,16 @@ export function SessionViewer({
     analysisWindowRef.current = nextTimeline.analysisWindow
     playbackTimeRef.current = nextTimeline.playbackTime
     setPlaybackTime(nextTimeline.playbackTime)
+    return nextTimeline.analysisWindow
   }
 
   // Window changes from outside the Wind segment list (timeline drag/selection and the
   // Analysis Window Reset) also reset the segment filter to All.
   function commitExternalAnalysisWindowRange(requestedRange: AnalysisWindowRange) {
+    const committedRange = commitAnalysisWindowRange(requestedRange)
+    if (committedRange === null) return
+    setWindSegmentListScope(committedRange)
     setWindSegmentFilterResetToken((token) => token + 1)
-    commitAnalysisWindowRange(requestedRange)
   }
 
   function selectStartFromSummary(start: { label: string, time: number }) {
@@ -1542,7 +1558,8 @@ export function SessionViewer({
           comparison={comparisonActivityId === null ? undefined : comparisonWindContext}
           primaryProgress={primaryWindProgress}
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
-          segments={windSegments}
+          segments={scopedWindSegments}
+          sessionRaces={sessionRaces}
           analysisWindow={analysisWindow}
           onSegmentSelect={(range) => commitAnalysisWindowRange({ start: range.start, end: range.end })}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}

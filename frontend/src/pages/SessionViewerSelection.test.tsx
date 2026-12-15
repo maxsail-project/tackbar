@@ -106,6 +106,8 @@ vi.mock('../components/AnalysisWindow', async (importOriginal) => ({
     {sessionRaces.map((race) => <button key={race.label} type="button" data-race={race.label} onClick={() => onRangeChange(race.window)}>{race.label}</button>)}
     <button type="button" data-change-window onClick={() => onRangeChange({ start: start + 1_000, end: start + 9_000 })}>Change window</button>
     <button type="button" data-narrow-window onClick={() => onRangeChange({ start: start + 7_000, end: start + 10_000 })}>Narrow window</button>
+    <button type="button" data-boundary-window onClick={() => onRangeChange({ start: start + 201_000, end: start + 400_000 })}>Boundary window</button>
+    <button type="button" data-empty-window onClick={() => onRangeChange({ start: start + 180_000, end: start + 190_000 })}>Empty window</button>
     <button type="button" data-reset-window onClick={() => availableRange && onRangeChange(availableRange)}>Reset window</button>
     <button type="button" data-play-replay onClick={replay?.onTogglePlayback}>Play replay</button>
     <select aria-label="Playback speed test" value={replay?.speed} onChange={(event) => replay?.onSpeedChange(Number(event.target.value) as PlaybackSpeed)}>
@@ -524,7 +526,7 @@ describe('Viewer TWD state', () => {
     expect(container.querySelector('[data-start="S1"]')).not.toBeNull()
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('.wind-context-section [data-wind-segment]')]
     expect(rows.map((row) => row.dataset.windSegment)).toEqual(['unclassified'])
-    expect(rows.map((row) => row.textContent)).toEqual(['Unclassified10:00:00–10:00:1010s'])
+    expect(rows.map((row) => row.textContent)).toEqual(['Unclassified10:00:00–10:00:1010s—'])
     expect(container.querySelector('.wind-context-section [data-wind-segment-comparison]')).toBeNull()
     expect(container.querySelector('.wind-context-section .wind-segments__table + .wind-context-table-wrap')).toBeNull()
   })
@@ -685,6 +687,101 @@ describe('Viewer TWD state', () => {
       expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^2 segments · /)
       expect(segmentsSection().querySelector('[data-wind-segments-reset]')).toBeNull()
       expect(segmentsSection().querySelector('[aria-label="Reset wind segments and Analysis Window"]')).toBeNull()
+    })
+
+    it.each(['original', 'temporary'] as const)('retains the R2 list scope during successive segment navigation on %s access', async (accessKind) => {
+      vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [{
+        activity_id: 'a',
+        race_timer_events: [
+          { timestamp: new Date(start + 20_000).toISOString(), event_type: 3 },
+          { timestamp: new Date(start + 90_000).toISOString(), event_type: 4 },
+          { timestamp: new Date(start + 330_000).toISOString(), event_type: 3 },
+          { timestamp: new Date(start + 380_000).toISOString(), event_type: 4 },
+        ],
+        line_positions: [],
+      }] })
+      await mountViewer(accessKind, longWindSession)
+      const option = (filter: string) => segmentsSection().querySelector<HTMLButtonElement>(`[data-wind-segment-filter="${filter}"]`)!
+      const counts = () => ['all', 'upwind', 'reaching'].map((filter) => option(filter).textContent)
+      const window = () => container.querySelector('[data-window]')!.getAttribute('data-window')
+      const summary = () => section().querySelector('[data-wind-context-summary]')!.textContent
+      expect([...container.querySelectorAll('[data-race]')].map((button) => button.textContent)).toEqual(['R1', 'R2'])
+      await click('[data-race="R2"]')
+      expect(window()).toBe(`${start + 30_000}:${start + 380_000}`)
+      expect(kinds()).toEqual(['upwind', 'reaching'])
+      expect(counts()).toEqual(['All 2', 'Up 1', 'Reach 1'])
+      await act(async () => option('reaching').click())
+      await act(async () => rows()[0].querySelector('button')!.click())
+      expect(window()).toBe(`${start + 201_000}:${start + 400_000}`)
+      expect(counts()).toEqual(['All 2', 'Up 1', 'Reach 1'])
+      expect(option('reaching').getAttribute('aria-pressed')).toBe('true')
+      expect(summary()).toMatch(/^2 segments · TWD 090° · Reaching/)
+      await act(async () => option('upwind').click())
+      await act(async () => rows()[0].querySelector('button')!.click())
+      expect(window()).toBe(`${start}:${start + 201_000}`)
+      expect(kinds()).toEqual(['upwind'])
+      expect(counts()).toEqual(['All 2', 'Up 1', 'Reach 1'])
+      expect(summary()).toMatch(/^2 segments · /)
+      await click('[data-race="R2"]')
+      expect(window()).toBe(`${start + 30_000}:${start + 380_000}`)
+      expect(option('all').getAttribute('aria-pressed')).toBe('true')
+      await click('[data-race="R1"]')
+      expect(window()).toBe(`${start}:${start + 90_000}`)
+      expect(counts()).toEqual(['All 1', 'Up 1', 'Reach 0'])
+      expect(kinds()).toEqual(['upwind'])
+      await click('[data-reset-window]')
+      expect(window()).toBe(`${start}:${start + 400_000}`)
+      expect(counts()).toEqual(['All 2', 'Up 1', 'Reach 1'])
+      await click('[data-change-window]')
+      expect(counts()).toEqual(['All 1', 'Up 1', 'Reach 0'])
+      expect(kinds()).toEqual(['upwind'])
+    })
+
+    it('reconciles an externally scoped list when Comparison changes the available range', async () => {
+      vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, id) => ({
+        ...longTrack(id),
+        samples: longTrack(id).samples.filter((sample) => id !== 'b' || Date.parse(sample.utc) >= start + 250_000),
+      }))
+      await mountViewer('original', longWindSession)
+      await click('[data-reset-window]')
+      expect(kinds()).toEqual(['upwind', 'reaching'])
+      await choose('Compare', 'b')
+      expect(container.querySelector('[data-window]')!.getAttribute('data-window')).toBe(`${start + 250_000}:${start + 400_000}`)
+      expect(kinds()).toEqual(['reaching'])
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^1 segment · /)
+      expect([...segmentsSection().querySelectorAll('[data-wind-segment-comparison]')].map((cell) => cell.textContent)).toEqual(['Reaching'])
+    })
+
+    it('excludes endpoint-only contact and shows an empty population inside a track gap', async () => {
+      vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, id) => ({
+        ...longTrack(id),
+        samples: longTrack(id).samples.filter((_, second) => id !== 'b' || second <= 100 || second >= 300),
+      }))
+      await mountViewer('original', longWindSession)
+      await click('[data-boundary-window]')
+      expect(kinds()).toEqual(['reaching'])
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^1 segment · /)
+      expect(rows()[0].querySelector('td:nth-child(2)')!.textContent).toBe('10:03:21–10:06:40')
+      expect(rows()[0].querySelector('td:nth-child(3)')!.textContent).toBe('3m19s')
+      await choose('My track', 'b')
+      await click('[data-empty-window]')
+      expect(kinds()).toEqual([])
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^0 segments · /)
+      expect(segmentsSection().textContent).toContain('No segments for P.')
+    })
+
+    it('drops a stale retained scope when Primary and its available range change', async () => {
+      vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, id) => ({
+        ...longTrack(id),
+        samples: longTrack(id).samples.filter((sample) => id !== 'b' || Date.parse(sample.utc) >= start + 250_000),
+      }))
+      await mountViewer('original', longWindSession)
+      await click('[data-change-window]')
+      expect(kinds()).toEqual(['upwind'])
+      await choose('My track', 'b')
+      expect(container.querySelector('[data-window]')!.getAttribute('data-window')).toBe(`${start + 250_000}:${start + 400_000}`)
+      expect(kinds()).toEqual(['reaching'])
+      expect(section().querySelector('[data-wind-context-summary]')!.textContent).toMatch(/^1 segment · /)
     })
 
     it('resets the segment filter to All on external window changes but not on segment selection', async () => {
