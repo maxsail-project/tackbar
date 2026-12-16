@@ -2,6 +2,62 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.36 Californian — Race-focused Debriefing
+
+### English
+
+This release makes Points of Sail easier to use for a particular race or manually selected interval while keeping wind segments available for successive navigation.
+
+### Changed
+
+* The Points of Sail segment list, its summary count and its type counts follow the last Analysis Window selected outside the segment list, including a race shortcut, manual interval, Start selection or Reset. Whole segments appear when they overlap that scope for a positive duration; touching only its boundary does not include them.
+* Selecting a segment still sets the shared Analysis Window to that segment’s full bounds. The segment list, counts and active type filter retain the externally selected scope so another segment can be selected directly. Other analysis follows the actual shared window.
+
+### Added
+
+* A compact **Race** column identifies an existing `Rn` shortcut when the entire original segment belongs unambiguously to its margin-inclusive interval. Segments crossing or overlapping race intervals ambiguously, or outside them, show `—`. The reference does not create an official race assignment.
+
+### Limitations
+
+Race references depend on existing inferred race shortcuts. Wind segmentation and race inference are unchanged; segments and their list scope remain temporary Viewer presentation state, without a new race entity or additional analytical clock.
+
+### Issues
+
+- [#291](https://github.com/maxsail-project/tackbar/issues/291) — [#291] Align Points of Sail with Analysis Window and add race reference
+
+### Validation
+
+The product owner recorded manual **PASS** for #291. [SonarQube CI on the delivered main commit](https://github.com/maxsail-project/tackbar/actions/runs/49441859931) passed for `9f8eabf`: 1,584 backend tests passed (2 skipped), 1,660 frontend tests passed (3 skipped), frontend typecheck, production build and Quality Gate. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests.
+
+---
+
+### Español
+
+Esta versión facilita el uso de Points of Sail para una regata o un intervalo seleccionado manualmente y mantiene los segmentos de viento disponibles para navegar entre ellos sucesivamente.
+
+### Cambiado
+
+* La lista de segmentos de Points of Sail, su recuento resumido y los recuentos por tipo siguen la última Analysis Window seleccionada fuera de la lista, incluido un acceso directo a una regata, un intervalo manual, una Start o Reset. Se muestran segmentos completos cuando se solapan con ese ámbito durante un tiempo positivo; el simple contacto con su límite no los incluye.
+* Seleccionar un segmento sigue aplicando sus límites completos a la Analysis Window compartida. La lista, los recuentos y el filtro de tipo activo conservan el ámbito seleccionado externamente para poder elegir otro segmento directamente. Los demás análisis siguen la ventana compartida real.
+
+### Añadido
+
+* Una columna compacta **Race** identifica un acceso directo `Rn` existente cuando el segmento original completo pertenece inequívocamente a su intervalo, incluido el margen previo. Los segmentos que cruzan o se solapan ambiguamente con intervalos de regata, o quedan fuera de ellos, muestran `—`. Esta referencia no crea una asignación oficial de regata.
+
+### Limitaciones
+
+Las referencias dependen de los accesos directos a regatas ya inferidos. La segmentación del viento y la inferencia de regatas no cambian; los segmentos y el ámbito de su lista siguen siendo estado temporal de presentación del Viewer, sin nueva entidad de regata ni otro reloj analítico.
+
+### Issues
+
+- [#291](https://github.com/maxsail-project/tackbar/issues/291) — [#291] Align Points of Sail with Analysis Window and add race reference
+
+### Validación
+
+El responsable de producto registró un **PASS** manual para #291. El [CI de SonarQube sobre el commit entregado en main](https://github.com/maxsail-project/tackbar/actions/runs/49441859931) pasó para `9f8eabf`: 1584 pruebas backend superadas (2 omitidas), 1660 pruebas frontend superadas (3 omitidas), typecheck del frontend, build de producción y Quality Gate. Durante la preparación se comprobaron la inclusión del Issue completado, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.35 Californian — The Final Countdown
 
 ### English
