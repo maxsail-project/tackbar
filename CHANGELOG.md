@@ -2,6 +2,54 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.37 Californian — Touch-ready Admin
+
+### English
+
+This patch corrects the keyboard hint for manual UTC date-time editing on touch devices in Admin.
+
+### Fixed
+
+* Gun and Race end in the attached-course editor and course import now request a text keyboard rather than a numeric keyboard, allowing entry of the separators in the existing UTC date-time format.
+* From, To and Split at in stable-interval editing use the same text keyboard hint. Existing UTC interpretation, second precision, validation, optional clearing, and genuine numeric inputs are unchanged.
+
+### Limitations
+
+Automated tests verify the keyboard hint and existing editing behavior. The product owner explicitly accepted the residual risk and waived manual verification of the Android virtual keyboard; actual keyboard behavior on the target tablet was not manually tested.
+
+### Issues
+
+- [#295](https://github.com/maxsail-project/tackbar/issues/295) — [#295] Fix mobile keyboard for Admin UTC date-time inputs
+
+### Validation
+
+[SonarQube CI on the delivered main commit](https://github.com/maxsail-project/tackbar/actions/runs/50526647815) passed for `e0fc6d1`: 1,584 backend tests passed (2 skipped), 1,660 frontend tests passed (3 skipped), frontend typecheck, production build and Quality Gate. The product owner accepted #295 without a manual test. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests.
+
+---
+
+### Español
+
+Este parche corrige el tipo de teclado solicitado al editar manualmente fechas y horas UTC en dispositivos táctiles desde Admin.
+
+### Corregido
+
+* Gun y Race end, tanto en el editor de recorridos asociados como en la importación de recorridos, solicitan un teclado de texto en lugar de uno numérico, permitiendo introducir los separadores del formato UTC existente.
+* From, To y Split at en la edición de intervalos estables utilizan la misma configuración de teclado de texto. La interpretación UTC, la precisión de segundos, la validación, el borrado de campos opcionales y los campos genuinamente numéricos no cambian.
+
+### Limitaciones
+
+Las pruebas automatizadas verifican el tipo de teclado solicitado y el comportamiento de edición existente. El responsable de producto aceptó explícitamente el riesgo residual y renunció a la comprobación manual del teclado virtual de Android; no se ha verificado manualmente su comportamiento en la tablet objetivo.
+
+### Issues
+
+- [#295](https://github.com/maxsail-project/tackbar/issues/295) — [#295] Fix mobile keyboard for Admin UTC date-time inputs
+
+### Validación
+
+El [CI de SonarQube sobre el commit entregado en main](https://github.com/maxsail-project/tackbar/actions/runs/50526647815) pasó para `e0fc6d1`: 1584 pruebas backend superadas (2 omitidas), 1660 pruebas frontend superadas (3 omitidas), typecheck del frontend, build de producción y Quality Gate. El responsable de producto aceptó el #295 sin prueba manual. Durante la preparación se comprobaron la inclusión del Issue completado, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto.
+
+---
+
 ## v0.7.36 Californian — Race-focused Debriefing
 
 ### English
