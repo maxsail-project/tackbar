@@ -168,8 +168,15 @@ for the separate post-deployment validation.
 
 ## Normal production deployment
 
-Publishing a non-draft, non-prerelease GitHub Release automatically triggers
-the **Deploy Production** workflow. The supported normal path is:
+For an authorized prepared version, open **GitHub → Actions → Publish Release
+→ Run workflow**, select `main`, and enter the exact version. The Publisher
+may coordinate that same workflow. The workflow uses the built-in repository
+token to create and verify the tag and Release, then explicitly dispatches
+**Deploy Production** with the published tag. Releases created with this token
+do not start deployment via the release event. Releases published externally
+retain the existing non-draft, non-prerelease release-event trigger.
+
+The supported normal deployment path is:
 
 ```text
 published GitHub Release
@@ -185,7 +192,8 @@ published GitHub Release
 ```
 
 The exact release tag is authoritative. The workflow resolves it from the
-release event, validates it through GitHub, and passes only that tag to
+release event or the `release_tag` dispatch input, validates it through GitHub,
+and passes only that tag to
 `scripts/deploy-production.sh`. The script fetches tags, resolves the target
 commit, refuses a dirty production worktree, checks out the tag in detached
 HEAD state and verifies the checked-out commit.
@@ -215,17 +223,28 @@ Only `completed`/`success` for that exact SHA passes. Missing, pending, failed,
 cancelled, skipped or unreadable evidence blocks deployment before server
 access. CI on another SHA, branch or event cannot satisfy the gate.
 
-A successful workflow run is the authoritative evidence that the exact
-published release completed this standard application deployment path and its
-workflow-owned technical health checks. It does not establish that any
+The **Publish Release** summary distinguishes verified publication from the
+deployment dispatch result and links the deployment run when GitHub returns it.
+A successful **Deploy Production** run is the authoritative evidence that the
+exact published release completed the standard application deployment path and
+its workflow-owned technical health checks. It does not establish that any
 release-specific manual functional production validation also occurred.
 
 ## Manual retry and operator fallback
 
-For a supported manual retry or redeployment, dispatch **Deploy Production**
-with `release_tag=<existing GitHub Release tag>`. The workflow applies the same
-release validation and exact-tag deployment path as an automatic publication.
-Use this before direct server intervention.
+If publication is verified and the dispatch fails, is uncertain or does not
+run, inspect **Deploy Production** history for the exact tag. Recover deployment
+only, with separate authorization, once the operator verifies that a run is
+neither in progress nor already successful for that handoff. Dispatch **Deploy
+Production** on `main` with `release_tag=<existing GitHub Release tag>` for an
+authorized retry or redeployment. The workflow applies the same release
+validation and exact-tag deployment path. Never rerun **Publish Release** or
+its failed handoff job to retry a deployment. Use the deployment workflow
+before direct server intervention.
+
+If **Publish Release** could not verify an attempted tag or Release mutation,
+inspect both artifacts and its run summary. Keep existing artifacts unchanged
+and escalate partial publication to the owner for the smallest safe recovery.
 
 If the CI gate blocks a published release, inspect the reported SHA and run
 URL. Wait for a pending run, or investigate and rerun a failed original
@@ -234,8 +253,8 @@ the existing release tag. A new manual CI dispatch does not satisfy the gate.
 If no matching push run exists or a code correction is needed, stop and use
 the normal correction/release process. Never move the published tag, recreate
 the Release or bypass the gate. When adding a push-to-main workflow, update
-the explicit required-workflow list in **Deploy Production** and the
-Publisher's checks together.
+the explicit required-workflow lists in **Deploy Production** and
+`scripts/release_publication.py` together.
 
 If the workflow cannot be used and recovery requires direct operator access,
 first verify that `<TARGET_TAG>` is an existing published, non-draft,

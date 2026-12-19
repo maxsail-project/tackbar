@@ -9,7 +9,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This form is a creation aid for the existing TackBar Release Preparation process. It does not approve product scope, repeat functional acceptance, publish a release, or change Release Preparer authority.
+        This form is a creation aid for the existing TackBar Release Preparation process. It does not approve product scope, repeat functional acceptance, publish a release, or change Release Preparer authority. Use the title Prepare <version> <release name>. The Preparer adds the marked v1 JSON record to the completion comment after verification.
 
   - type: input
     id: release_version
@@ -25,7 +25,7 @@ body:
     attributes:
       label: Release identity — name
       description: Enter the already-decided release name using the established family convention.
-      placeholder: TackBar v0.7.x Californian — Short release description
+      placeholder: Californian — Short release description
     validations:
       required: true
 

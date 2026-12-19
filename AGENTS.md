@@ -186,8 +186,11 @@ the narrow preparation authority in `agents/release-preparer.md` and
 release-relevant documentation review, exact-path preparation commit and push. That
 invocation does not need separate per-file approval. It cannot implement product code,
 choose release identity, publish, deploy or approve itself. An explicitly invoked Release
-Publisher follows `agents/release-publisher.md` for that prepared release's tag and GitHub
-Release; publication does not authorize deployment.
+Publisher coordinates the **Publish Release** workflow on `main` for that prepared
+version, following `agents/release-publisher.md`. A maintainer can authorize the same
+workflow directly from GitHub Actions. Publication authority includes its standard
+handoff to **Deploy Production** after verified publication. Any manual deployment or
+retry requires the applicable separate authorization.
 
 The immutable tag and GitHub Release establish publication. Successful execution of the
 production deployment workflow establishes its technical deployment path, not every manual
@@ -275,10 +278,10 @@ ordinary flow, with the family name and subtitle chosen by the product owner, an
 preparation updates the family naming statement in this file. Later patches of that
 family may then use the default chain.
 
-**Publication.** Publication is executed by whoever has the required permissions: the
-assistant when its session can push tags and create Releases, otherwise the product owner
-or another authorized agent using the exact commands and body the assistant prepared.
-Release preparation and publication keep their procedures, checks and forbidden actions
+**Publication.** When the recorded authorization covers publication, the Publisher
+dispatches **Publish Release** on `main` with the exact prepared version if its session
+can do so. Otherwise the product owner dispatches the same workflow from GitHub Actions.
+Release preparation and publication keep their separate procedures, checks and authorities
 in `agents/release-preparer.md`, `agents/release-publisher.md` and
-`docs/workflows/release-preparation-workflow.md`. Publication still does not authorize
-deployment beyond the existing workflow triggered by a published Release.
+`docs/workflows/release-preparation-workflow.md`. The publication workflow owns tag and
+Release creation and the approved deployment handoff for that one tag.

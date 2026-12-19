@@ -71,12 +71,13 @@ Use this deterministic order:
 15. Perform the final release-preparation consistency review in section 10.
 
 16. If the final preparation review passes, record the completed preparation
-    result in the release-preparation Issue and close it as `completed`
-    (section 7).
+    result and the marked JSON record in one release-preparation Issue completion
+    comment, then close the Issue as `completed` (section 7).
 
 17. Verify that:
 
-    - the release-preparation Issue is closed;
+    - the release-preparation Issue is closed as `completed`;
+    - the completion comment contains the expected v1 preparation record;
     - the release-preparation Issue carries `release-preparation` and
       `group:operations` as its only `group:*` label;
     - remote `main` still contains the exact preparation commit;
@@ -507,8 +508,10 @@ report `BLOCKED`; do not silently repeat product acceptance instead.
 
 ## 7. Release-preparation Issue
 
-Each prepared release must have one matching release-preparation Issue. The
-role file's inputs define when it is supplied or created.
+Each prepared release must have one matching release-preparation Issue titled
+`Prepare <version> <release name>`, for example
+`Prepare v0.7.37 Californian — Touch-ready Admin`. The role file's inputs
+define when the Issue is supplied or created.
 
 The release-preparation Issue is an audit and work-tracking artifact. It exists
 to record the preparation process, not to approve product functionality already
@@ -554,12 +557,35 @@ review in section 10 passes, the Release Preparer must:
 4. record the included completed Issues;
 5. record the validation actually performed;
 6. record the proposed tag and publication metadata;
-7. close the release-preparation Issue as `completed`;
-8. verify that the Issue is closed, together with the other checks in
+7. include the v1 JSON record described below in the human-readable completion
+   comment;
+8. close the release-preparation Issue as `completed`;
+9. verify the completion comment and closure reason, together with the other checks in
    section 1, step 17.
 
-If preparation is blocked, the Issue remains open unless another explicit
-repository rule requires otherwise.
+### Machine-readable completion record
+
+After verifying the exact preparation SHA on remote `main` and the final
+release body, generate the v1 record from that commit with the same extraction
+code used at publication. Pass the approved version, the family and subtitle
+without the version prefix, and the full verified SHA:
+
+```bash
+python3 scripts/release_publication.py prepare-record "$version" "$release_name" "$prepared_sha"
+```
+
+Append the complete command output to the existing human-readable completion
+comment as its own block. The output has a unique
+`<!-- tackbar-release-preparation -->` marker on the line immediately before a
+fenced `json` block, with fields `schema_version`, `status`, `version`,
+`release_name`, `prepared_sha` and `body_sha256`. Keep one marked record
+per Issue, and verify it after posting. If an authorized correction is needed,
+correct the existing record and verify it again. The record is evidence of
+preparation. It does not authorize publication.
+
+Use this contract for future preparations. Historical preparation Issues do
+not require backfill. When a preparation is blocked, leave its Issue open
+unless another explicit repository rule requires otherwise.
 
 ## 8. Prepare publication metadata
 
@@ -608,6 +634,15 @@ entry in `CHANGELOG.md` is not part of the GitHub Release body.
 
 The internal `---` separating the English and Spanish blocks IS part of the
 GitHub Release body.
+
+For schema v1, the extractor reads the tracked UTF-8 bytes at the preparation
+SHA. The body starts at the matching version's `##` heading. At a following
+release heading it removes the terminal separator boundary
+(`LF + --- + LF + LF`), retaining the preceding content newline. For an entry
+without a following release heading, the body ends at EOF. The extractor
+preserves the rest of the text byte-for-byte, including the language separator,
+and computes SHA-256 on those exact UTF-8 bytes. The workflow compares the
+computed digest with `body_sha256` and supplies the same body to GitHub.
 
 Publication metadata must not introduce product claims beyond the delivered
 completed Issues and current repository evidence.
@@ -727,7 +762,8 @@ The release reaches `READY_FOR_PUBLICATION` when all of the following are true:
 - required release-preparation validation has passed;
 - the preparation commit is present and verified on remote `main`;
 - the final release-preparation consistency review has passed;
-- the release-preparation Issue is closed as `completed`;
+- the release-preparation Issue is closed as `completed` and contains one
+  verified v1 completion record;
 - the proposed release tag does not exist and has not been created or
   published;
 - the GitHub Release does not exist and has not been created or published;
@@ -744,42 +780,26 @@ follow-up documentation commit is required to reach or preserve this state.
 
 ## 12. Publication handoff
 
-Release publication is always a separate explicit operation.
+The maintainer authorizes publication for one exact prepared version. After
+`READY_FOR_PUBLICATION`, invoke the
+[Release Publisher](../../agents/release-publisher.md), for example
+`Publish v0.7.38`, or dispatch **Publish Release** directly from GitHub
+Actions on `main` with that same version. A recorded publication authorization
+under Issue-scoped continuous mode applies only to the version prepared in
+that authorized chain.
 
-The role file forbids invoking publication automatically outside an authorized
-continuous-mode chain. When a continuous-mode authorization recorded under
-`AGENTS.md` also covers publication, publication follows
-`agents/release-publisher.md` as a separate role step.
+The Release Publisher coordinates the workflow or points the maintainer to
+it when the session cannot dispatch. The workflow validates the preparation
+record, exact current main SHA, latest successful exact-SHA push CI, changelog
+body and artifact absence. It creates and verifies the immutable tag and
+GitHub Release, then explicitly hands off the published tag to the existing
+**Deploy Production** workflow. Preparation alone grants no publication or
+deployment authority.
 
-After `READY_FOR_PUBLICATION`, publication requires a separate explicit
-instruction that invokes the Release Publisher, for example:
-
-```text
-Publish v0.7.4
-```
-
-That instruction constitutes authorization only for the narrow publication
-operations defined in `agents/release-publisher.md`, and publication must
-follow that file.
-
-The Release Publisher remains responsible for the following, which it may
-perform only according to `agents/release-publisher.md`:
-
-- verifying publication preconditions;
-- checking that the latest push-to-main CI run for each required workflow
-  completed successfully for the exact preparation SHA, before creating the
-  tag or Release; the handoff must identify that SHA so the Publisher can
-  verify current run evidence under `agents/release-publisher.md`;
-- creating the approved immutable version tag;
-- pushing the approved tag;
-- creating the corresponding GitHub Release;
-- verifying publication.
-
-Release preparation does not authorize production deployment.
-
-If the published release is later deployed, including when publication
-triggers production deployment, successful execution of the production
-deployment workflow for the exact published release, not a follow-up
-documentation commit, is the authoritative deployment evidence. Static
-repository documentation is not a second deployment-status ledger, and GitHub
-Actions must not commit or push a status update back to the repository.
+Report verified publication independently of deployment dispatch and
+completion. The **Deploy Production** workflow history and its health checks
+are the authoritative technical deployment evidence for the exact tag.
+Publication authorizes the standard handoff. An operator retry or separate
+deployment follows the [production runbook](../production-runbook.md#manual-retry-and-operator-fallback)
+with applicable separate authorization. GitHub Actions does not commit
+deployment status back to the repository.
