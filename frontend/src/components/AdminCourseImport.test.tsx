@@ -141,6 +141,8 @@ describe('Admin Courses tool', () => {
     const pin = row('Start Pin')
     const [first, second] = pin.querySelectorAll<HTMLLIElement>('.admin-course-interval')
     await press(button('Trim', first))
+    expect(labelled(first, 'From (UTC)').inputMode).toBe('text')
+    expect(labelled(first, 'To (UTC)').inputMode).toBe('text')
     await type(labelled(first, 'From'), '2031-03-14 09:58:00')
     await act(async () => first.querySelector('form')!.requestSubmit())
     expect(first.querySelector('[role="alert"]')?.textContent).toContain('within 10:00:00–10:20:00 UTC')
@@ -149,6 +151,7 @@ describe('Admin Courses tool', () => {
     await press(button('Delete', second))
     const trimmed = pin.querySelector<HTMLLIElement>('.admin-course-interval')!
     await press(button('Split', trimmed))
+    expect(labelled(trimmed, 'Split at (UTC)').inputMode).toBe('text')
     await type(labelled(trimmed, 'Split at'), '2031-03-14 10:10:00')
     await act(async () => trimmed.querySelector('form')!.requestSubmit())
     const course = await validated()
@@ -168,6 +171,8 @@ describe('Admin Courses tool', () => {
   it('reads gun and end inputs as UTC regardless of the local time zone', async () => {
     process.env.TZ = 'Pacific/Auckland'
     await upload()
+    expect(labelled(container, 'Gun (UTC').inputMode).toBe('text')
+    expect(labelled(container, 'Race end (UTC').inputMode).toBe('text')
     await type(labelled(container, 'Gun'), '2031-03-14 10:05:00')
     await type(labelled(container, 'Race end'), '2031-03-14T10:45')
     expect(query('[data-preview]')?.getAttribute('data-gun')).toBe('2031-03-14T10:05:00Z')

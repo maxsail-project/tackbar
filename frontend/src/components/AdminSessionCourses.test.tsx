@@ -103,6 +103,8 @@ describe('Admin attached course race times (#242 D14)', () => {
   it('offers Edit times only for readable courses and prefills the UTC values', async () => {
     await openEditor()
     expect([...container.querySelectorAll('button')].filter((item) => item.textContent === 'Edit times')).toHaveLength(0)
+    expect(field('Gun (UTC').inputMode).toBe('text')
+    expect(field('Race end (UTC').inputMode).toBe('text')
     expect(field('Gun (UTC').value).toBe('2026-11-19 19:10:00')
     expect(field('Race end (UTC').value).toBe('')
     expect(container.querySelector('form')!.textContent).toContain('Times are UTC, within 2026-11-19 19:05:00–20:02:11 UTC.')

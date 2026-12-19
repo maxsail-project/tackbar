@@ -142,8 +142,8 @@ function RaceTimesEditor({ adminKey, sessionId, course, onSaved, onCancel, onUna
   return <form aria-label={`Edit times of ${course.race_label}`} onSubmit={(event) => void save(event)}>
     <p className="admin-meta">Times are UTC, within {courseRangeLabel(course)}. Clear a field to remove that time.</p>
     <div className="admin-upload__fields">
-      <label>Gun (UTC, optional)<input value={gun} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="numeric" disabled={saving} onChange={(event) => setGun(event.target.value)} /></label>
-      <label>Race end (UTC, optional)<input value={end} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="numeric" disabled={saving} onChange={(event) => setEnd(event.target.value)} /></label>
+      <label>Gun (UTC, optional)<input value={gun} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="text" disabled={saving} onChange={(event) => setGun(event.target.value)} /></label>
+      <label>Race end (UTC, optional)<input value={end} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="text" disabled={saving} onChange={(event) => setEnd(event.target.value)} /></label>
     </div>
     <div className="admin-actions">
       <button type="button" className="admin-section-action" disabled={suggesting || saving} onClick={() => void suggest()}>{suggesting ? 'Searching crossings…' : 'Suggest gun'}</button>

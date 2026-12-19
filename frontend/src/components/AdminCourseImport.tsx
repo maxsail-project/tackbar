@@ -334,8 +334,8 @@ export default function AdminCourseImport({ adminKey, sessions = [], onUnauthori
         <p className="admin-meta">{draft.source.filename} · tracks {formatUtcInput(draft.time_range.from)}–{formatUtcTime(draft.time_range.to)} UTC. All times are UTC.</p>
         <div className="admin-upload__fields">
           <label>Race label<input value={race.label} maxLength={MAX_RACE_LABEL_LENGTH} onChange={(event) => updateRace({ label: event.target.value })} /></label>
-          <label>Gun (UTC, optional)<input value={race.gun} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="numeric" onChange={(event) => updateRace({ gun: event.target.value })} /></label>
-          <label>Race end (UTC, optional)<input value={race.end} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="numeric" onChange={(event) => updateRace({ end: event.target.value })} /></label>
+          <label>Gun (UTC, optional)<input value={race.gun} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="text" onChange={(event) => updateRace({ gun: event.target.value })} /></label>
+          <label>Race end (UTC, optional)<input value={race.end} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="text" onChange={(event) => updateRace({ end: event.target.value })} /></label>
         </div>
       </section>
 
@@ -478,9 +478,9 @@ function IntervalRow({ interval, onEdit }: { interval: EditableInterval; onEdit:
     </div>
     {mode && <form className="admin-upload__fields" aria-label={mode === 'trim' ? 'Trim interval' : 'Split interval'} onSubmit={apply}>
       {mode === 'trim' ? <>
-        <label>From (UTC)<input value={from} inputMode="numeric" onChange={(event) => setFrom(event.target.value)} /></label>
-        <label>To (UTC)<input value={to} inputMode="numeric" onChange={(event) => setTo(event.target.value)} /></label>
-      </> : <label>Split at (UTC)<input value={at} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="numeric" onChange={(event) => setAt(event.target.value)} /></label>}
+        <label>From (UTC)<input value={from} inputMode="text" onChange={(event) => setFrom(event.target.value)} /></label>
+        <label>To (UTC)<input value={to} inputMode="text" onChange={(event) => setTo(event.target.value)} /></label>
+      </> : <label>Split at (UTC)<input value={at} placeholder="YYYY-MM-DD HH:MM:SS" inputMode="text" onChange={(event) => setAt(event.target.value)} /></label>}
       <div className="admin-actions">
         <button type="submit" className="admin-primary">Apply</button>
         <button type="button" className="admin-section-action" onClick={() => setMode(null)}>Cancel</button>
