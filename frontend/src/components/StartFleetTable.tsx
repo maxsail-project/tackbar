@@ -49,9 +49,9 @@ export function deriveStartFleetRows(start: Pick<StartAnalysisRow, 'label' | 'ti
 function speedCells(speed: StartSpeedMetrics) {
   const { sogGunKnots, deltaSog15sKnots } = speed
   return [
-    { key: 'sog-gun', text: formatSog(sogGunKnots), ariaLabel: `SOG at gun ${sogGunKnots === null ? 'unavailable' : `${formatFixed(sogGunKnots, 1)} knots`}` },
     { key: 'delta-sog', text: deltaSog15sKnots === null ? '—' : `${formatSignedOneDecimal(deltaSog15sKnots)} kt`,
       ariaLabel: `SOG change from 15 seconds before gun to gun ${deltaSog15sKnots === null ? 'unavailable' : `${formatSignedOneDecimal(deltaSog15sKnots)} knots`}` },
+    { key: 'sog-gun', text: formatSog(sogGunKnots), ariaLabel: `SOG at gun ${sogGunKnots === null ? 'unavailable' : `${formatFixed(sogGunKnots, 1)} knots`}` },
   ]
 }
 
@@ -77,7 +77,7 @@ export default function StartFleetTable({ start, ...context }: StartFleetContext
       </div>
       <table className="start-analysis-table start-fleet__table" aria-label={`${start.label} Start metrics`}>
         <colgroup><col className="start-fleet__boat-column" /><col /><col />{hasLine && <><col /><col /><col /></>}</colgroup>
-        <thead><tr><th scope="col">Boat</th><th scope="col" aria-label="SOG at gun in knots">SOG Gun</th><th scope="col" aria-label="SOG change from 15 seconds before gun to gun in knots">ΔSOG 15s</th>{hasLine && <><th scope="col">Cross</th><th scope="col">Dist</th><th scope="col">Line</th></>}</tr></thead>
+        <thead><tr><th scope="col">Boat</th><th scope="col" aria-label="SOG change from 15 seconds before gun to gun in knots">ΔSOG 15s</th><th scope="col" aria-label="SOG at gun in knots">SOG Gun</th>{hasLine && <><th scope="col">Cross</th><th scope="col">Dist</th><th scope="col">Line</th></>}</tr></thead>
         <tbody>{visibleRows.map(({ activity, label, metrics, speed }) => {
           const role = activity.id === context.primaryId ? 'primary' : activity.id === context.comparisonId ? 'comparison' : null
           const roleLabel = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'fleet boat'

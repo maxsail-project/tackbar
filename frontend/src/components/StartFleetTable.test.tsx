@@ -34,22 +34,39 @@ describe('bounded Start fleet (#250)', () => {
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...speedOnly} start={rows[0]} />))
-    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
-    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s'])
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'ΔSOG 15s', 'SOG Gun'])
     expect(container.querySelectorAll('colgroup col')).toHaveLength(3)
-    expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—'])
+    expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => [cell.textContent, cell.getAttribute('aria-label')])).toEqual([
+      ['—', 'SOG change from 15 seconds before gun to gun unavailable'],
+      ['—', 'SOG at gun unavailable'],
+    ])
+    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'ΔSOG 15s', 'SOG Gun'])
+    expect([...container.querySelectorAll('[data-start-fleet-activity="n"] td')].map((cell) => [cell.textContent, cell.getAttribute('aria-label')])).toEqual([
+      ['+1.5 kt', 'SOG change from 15 seconds before gun to gun +1.5 knots'],
+      ['5.0 kt', 'SOG at gun 5.0 knots'],
+    ])
     await act(async () => root.unmount())
   })
 
   it('retains line columns when the line is valid but a selected Activity has no readings', async () => {
-    const unavailablePrimary = { ...context, tracks: new Map([['n', { activity_id: 'n', samples: primary }]]) }
+    const unavailablePrimary = { ...context, tracks: new Map(context.tracks) }
+    unavailablePrimary.tracks.delete('p')
     const container = document.createElement('div')
     const root = createRoot(container)
     await act(async () => root.render(<StartFleetTable {...unavailablePrimary} start={rows[0]} />))
-    await act(async () => (container.querySelector('.start-fleet__controls button:last-child') as HTMLElement).click())
-    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s', 'Cross', 'Dist', 'Line'])
+    const headers = [...container.querySelectorAll('thead th')]
+    expect(headers.map((cell) => cell.textContent)).toEqual(['Boat', 'ΔSOG 15s', 'SOG Gun', 'Cross', 'Dist', 'Line'])
+    expect(headers.slice(1, 3).map((cell) => cell.getAttribute('aria-label'))).toEqual([
+      'SOG change from 15 seconds before gun to gun in knots',
+      'SOG at gun in knots',
+    ])
     expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
     expect([...container.querySelectorAll('[data-start-fleet-activity="p"] td')].map((cell) => cell.textContent)).toEqual(['—', '—', '—', '—', '—'])
+    expect([...container.querySelectorAll('[data-start-fleet-activity="c"] td')].slice(0, 2).map((cell) => [cell.textContent, cell.getAttribute('aria-label')])).toEqual([
+      ['+1.5 kt', 'SOG change from 15 seconds before gun to gun +1.5 knots'],
+      ['5.0 kt', 'SOG at gun 5.0 knots'],
+    ])
     await act(async () => root.unmount())
   })
 
@@ -120,12 +137,12 @@ describe('bounded Start fleet (#250)', () => {
     const button = container.querySelector('[data-start-fleet-activity="n"] button')!
     expect(button.getAttribute('title')).toBe(activities[2].boat!.sail_number)
     expect(button.getAttribute('aria-label')).toBe(button.getAttribute('title'))
-    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'SOG Gun', 'ΔSOG 15s', 'Cross', 'Dist', 'Line'])
+    expect([...container.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual(['Boat', 'ΔSOG 15s', 'SOG Gun', 'Cross', 'Dist', 'Line'])
     expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
     const speedCells = container.querySelectorAll('[data-start-fleet-activity="n"] td')
-    expect([speedCells[0].textContent, speedCells[1].textContent]).toEqual(['5.0 kt', '+1.5 kt'])
-    expect(speedCells[0].getAttribute('aria-label')).toBe('SOG at gun 5.0 knots')
-    expect(speedCells[1].getAttribute('aria-label')).toBe('SOG change from 15 seconds before gun to gun +1.5 knots')
+    expect([speedCells[0].textContent, speedCells[1].textContent]).toEqual(['+1.5 kt', '5.0 kt'])
+    expect(speedCells[0].getAttribute('aria-label')).toBe('SOG change from 15 seconds before gun to gun +1.5 knots')
+    expect(speedCells[1].getAttribute('aria-label')).toBe('SOG at gun 5.0 knots')
     await click('[data-start-fleet-activity="n"] button')
     expect(onCompare).not.toHaveBeenCalled()
     expect(container.querySelector('.contextual-activity-affordance strong')!.textContent).toBe(activities[2].boat!.sail_number)
