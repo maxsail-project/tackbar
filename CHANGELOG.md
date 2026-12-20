@@ -2,6 +2,62 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.38 Californian — Starting Sequence
+
+### English
+
+This patch presents the Start Analysis speed metrics in chronological order, from the last 15 seconds before the gun to the speed at the gun.
+
+### Changed
+
+* In the shared Start metrics table, ΔSOG 15s now precedes SOG Gun in both P/C and Fleet, whether or not a complete start line is available. With a complete line, Cross, Dist and Line retain their positions after the speed columns. Metric definitions, values, units, eligibility and interactions are unchanged.
+
+### Repository and operations
+
+* An authorized prepared version can be published through the new Publish Release workflow. It verifies the exact preparation record, changelog body and successful exact-SHA CI, creates and verifies the immutable tag and GitHub Release, then explicitly hands off to Deploy Production for that tag.
+
+### Limitations
+
+The presentation change was accepted on automated evidence under the Issue-scoped Low-impact authorization, without a separate manual test. Release publication automation was validated offline; its live execution and deployment must be verified from the corresponding workflow runs.
+
+### Issues
+
+- [#297](https://github.com/maxsail-project/tackbar/issues/297) — [#297] Automate release publication through GitHub Actions
+- [#299](https://github.com/maxsail-project/tackbar/issues/299) — [#299] Place ΔSOG 15s before SOG Gun in Start Analysis
+
+### Validation
+
+The independent implementation and coordinator review for #299 recorded 159 focused tests, typecheck and production build. [SonarQube CI on the delivered main commit](https://github.com/maxsail-project/tackbar/actions/runs/50614959427) passed for `919899c`: 33 release-automation tests, 1,584 backend tests passed (2 skipped), 1,660 frontend tests passed (3 skipped), typecheck, coverage reports, Quality Gate and production build. Release preparation checked completed-Issue inclusion, current documentation, bilingual consistency, publication absence, exact release-body correspondence and the final diff; it did not rerun product tests locally.
+
+---
+
+### Español
+
+Este parche presenta las métricas de velocidad de Start Analysis en orden cronológico, desde los últimos 15 segundos previos al gun hasta la velocidad en el gun.
+
+### Cambiado
+
+* En la tabla compartida de métricas de Start, ΔSOG 15s aparece ahora antes de SOG Gun tanto en P/C como en Fleet, con o sin línea de salida completa. Con línea completa, Cross, Dist y Line conservan sus posiciones después de las columnas de velocidad. Las definiciones, valores, unidades, elegibilidad e interacciones de las métricas no cambian.
+
+### Repositorio y operaciones
+
+* Una versión preparada y autorizada puede publicarse mediante el nuevo workflow Publish Release. Verifica el registro exacto de preparación, el cuerpo del changelog y el CI correcto del SHA exacto, crea y verifica el tag inmutable y la GitHub Release, y después delega explícitamente en Deploy Production para ese tag.
+
+### Limitaciones
+
+El cambio de presentación se aceptó con evidencia automatizada bajo la autorización específica de impacto Low del Issue, sin una prueba manual adicional. La automatización de publicación se validó sin conexión; su ejecución real y el despliegue deben verificarse a partir de los workflows correspondientes.
+
+### Issues
+
+- [#297](https://github.com/maxsail-project/tackbar/issues/297) — [#297] Automate release publication through GitHub Actions
+- [#299](https://github.com/maxsail-project/tackbar/issues/299) — [#299] Place ΔSOG 15s before SOG Gun in Start Analysis
+
+### Validación
+
+La implementación independiente y la revisión del coordinador del #299 registraron 159 pruebas selectivas, typecheck y build de producción. El [CI de SonarQube sobre el commit entregado en main](https://github.com/maxsail-project/tackbar/actions/runs/50614959427) pasó para `919899c`: 33 pruebas de automatización de releases, 1584 pruebas backend superadas (2 omitidas), 1660 pruebas frontend superadas (3 omitidas), typecheck, informes de cobertura, Quality Gate y build de producción. Durante la preparación se comprobaron la inclusión de Issues completados, la documentación vigente, la coherencia bilingüe, la ausencia de publicación, la correspondencia exacta del cuerpo de la release y el diff final; no se repitieron las pruebas de producto en local.
+
+---
+
 ## v0.7.37 Californian — Touch-ready Admin
 
 ### English
