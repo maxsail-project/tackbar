@@ -46,7 +46,8 @@ For one explicitly requested release, the Release Preparer may:
 - push that preparation commit to `main`;
 - verify the preparation commit on remote `main`;
 - perform the final release-preparation consistency review;
-- record successful preparation in the release-preparation Issue;
+- record successful preparation and the marked v1 JSON block in the
+  release-preparation Issue completion comment;
 - close the release-preparation Issue as `completed`;
 - report `READY_FOR_PUBLICATION`.
 
@@ -241,6 +242,12 @@ rewrite accurate history or publish artifacts to work around a failure.
 
 ## Completion report
 
+Place the [v1 preparation record](../docs/workflows/release-preparation-workflow.md#machine-readable-completion-record)
+in the existing human-readable Issue completion comment. Generate it with
+`scripts/release_publication.py prepare-record` at the verified prepared SHA,
+read back the record, and verify the Issue closure reason. This record supplies
+the exact version, name, commit and body digest to **Publish Release**.
+
 On successful preparation, report:
 
 ```text
@@ -256,7 +263,7 @@ Included Issues: <closed/completed Issues>
 Documentation review: <classifications, updates and deferred findings>
 Validation: <release-preparation checks and results>
 Proposed tag: <tag>
-Publication metadata: <release-notes/limitations summary>
+Publication metadata: <release-notes/limitations summary and v1 preparation record link>
 Next action: Publish <version>
 ```
 
