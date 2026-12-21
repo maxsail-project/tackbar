@@ -5,16 +5,23 @@ import type { SessionActivity } from '../types/session'
 import type { ActivityTrack } from '../types/track'
 import { formatActivityIdentity, formatActivitySelectorIdentity } from '../utils/activityLabel'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
-import { calculateFleetAnalysis, deriveFleetProgressDeltas, evaluateFleetWind, type FleetActivityResult, type FleetReading } from '../utils/fleetAnalysis'
-import { formatRounded, formatSog } from '../utils/numberFormat'
+import { calculateFleetAnalysis, deriveFleetProgressDeltas, evaluateFleetWind, type FleetActivityResult } from '../utils/fleetAnalysis'
+import {
+  buildFleetChart, deriveFleetInsights, describeDelta, describeReading, formatMeters, formatSignedMeters, isFleetSnapshotValid,
+  type FleetChartKind, type FleetInsight, type FleetLoad, type FleetRole, type FleetRow, type FleetSnapshotInputs, type ReadingQuality,
+} from '../utils/fleetPresentation'
+import { formatSog } from '../utils/numberFormat'
 import { formatGpsTime } from '../utils/replay'
 import type { TwdReference } from '../utils/twdReference'
 import { formatTwdDegrees, type TwdPresentation } from '../utils/twdPresentation'
 import { formatTwdSource, type EffectiveTwd } from '../utils/windContext'
+import FleetChart from './FleetChart'
 import { ContextualActivityAffordance } from './ContextualActivityAffordance'
 import { TwdDetail, TwdStepper } from './TwdControl'
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'not-found' | 'error'
+interface Snapshot { inputs: FleetSnapshotInputs, start: number, end: number, scope: 'window' | 'pause', rows: FleetRow[], insights: FleetInsight[], windUnavailable: boolean }
+const CHARTS: { kind: FleetChartKind, label: string }[] = [{ kind: 'progress', label: 'Progress' }, { kind: 'delta', label: 'Delta vs P' }, { kind: 'sog', label: 'Avg SOG' }, { kind: 'distance', label: 'Distance' }]
 type CacheEntry = { samples: ActivityTrack['samples'] | null, start: number, end: number, windKey: string, result: FleetActivityResult }
 
 export default function FleetAnalysisSection(props: {
@@ -28,7 +35,9 @@ export default function FleetAnalysisSection(props: {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
+  const [chart, setChart] = useState<FleetChartKind>('progress')
   const cache = useRef(new Map<string, CacheEntry>())
+  const snapshot = useRef<Snapshot | null>(null)
   useEffect(() => {
     if (!detail) return
     const dismiss = (event: Event) => { if (event.target instanceof Node && !detailRef.current?.contains(event.target)) setDetail(false) }
@@ -57,25 +66,50 @@ export default function FleetAnalysisSection(props: {
   const duration = (end - props.window.start) / 1000
   const eligible = props.expanded && !props.playing && !props.coveragePending && restricted && duration >= FLEET_ANALYSIS_CONFIG.minAnalysisSeconds
   const windKey = JSON.stringify(props.effectiveTwd)
-  const results = useMemo(() => {
-    if (!eligible) return []
-    return ordered.map(({ activity }) => {
-      const samples = props.tracks.get(activity.id)?.samples ?? null
-      const prior = cache.current.get(activity.id)
+  const rowInfo = ordered.map(({ activity, label }) => {
+    const role: FleetRole = activity.id === props.primaryId ? 'primary' : activity.id === props.comparisonId ? 'comparison' : 'contextual'
+    const status = role === 'primary' ? props.primaryStatus : role === 'comparison' ? props.comparisonStatus : props.tracks.has(activity.id) ? 'ready' : props.unavailable.get(activity.id) ?? 'loading'
+    const load: FleetLoad = status === 'ready' ? 'ready' : status === 'loading' || status === 'idle' ? 'loading' : status === 'error' ? 'error' : 'unavailable'
+    return { id: activity.id, label, role, load, samples: props.tracks.get(activity.id)?.samples ?? null }
+  })
+  const inputs: FleetSnapshotInputs = {
+    scope, start: props.window.start, windowEnd: props.window.end, windKey, primaryId: props.primaryId, comparisonId: props.comparisonId,
+    ids: rowInfo.map((row) => row.id), loads: rowInfo.map((row) => `${row.role}:${row.load}`), samples: rowInfo.map((row) => row.samples),
+  }
+  // Calculations run only for an open, paused, eligible interval. That result is the snapshot every
+  // presentation reads; while playing it is kept only if every input is unchanged.
+  const live = useMemo<Snapshot | null>(() => {
+    if (!eligible) return null
+    const results = rowInfo.map(({ id, samples }) => {
+      const prior = cache.current.get(id)
       if (prior && prior.samples === samples && prior.start === props.window.start && prior.end === end && prior.windKey === windKey) return prior.result
-      const result = calculateFleetAnalysis([{ activity_id: activity.id, samples }], { start: props.window.start, end }, props.effectiveTwd).activities[0]
-      cache.current.set(activity.id, { samples, start: props.window.start, end, windKey, result })
+      const result = calculateFleetAnalysis([{ activity_id: id, samples }], { start: props.window.start, end }, props.effectiveTwd).activities[0]
+      cache.current.set(id, { samples, start: props.window.start, end, windKey, result })
       return result
     })
-  }, [eligible, ordered, props.tracks, props.window.start, end, windKey, props.effectiveTwd])
-  const deltas = useMemo(() => deriveFleetProgressDeltas(results, props.primaryId), [results, props.primaryId])
+    const deltas = deriveFleetProgressDeltas(results, props.primaryId)
+    const rows = rowInfo.map(({ id, label, role, load }, index): FleetRow => ({ id, label, role, load, result: results[index], delta: deltas[index] }))
+    return {
+      inputs, start: props.window.start, end, scope, rows, insights: deriveFleetInsights(rows),
+      windUnavailable: evaluateFleetWind(props.effectiveTwd, { start: props.window.start, end }).status === 'unavailable',
+    }
+  }, [eligible, ordered, props.tracks, props.unavailable, props.primaryId, props.comparisonId, props.primaryStatus, props.comparisonStatus, scope, props.window.start, props.window.end, end, windKey, props.effectiveTwd])
+  if (!props.playing) snapshot.current = live
+  else if (snapshot.current && !(restricted && isFleetSnapshotValid(snapshot.current.inputs, inputs))) snapshot.current = null
+  const shown = snapshot.current
+  const chartModel = useMemo(() => shown ? buildFleetChart(chart, shown.rows) : null, [shown, chart])
   const selected = ordered.find(({ activity }) => activity.id === selectedId && activity.id !== props.primaryId && activity.id !== props.comparisonId)
   const value = props.twdPresentation.displayDegrees === null ? '—' : formatTwdDegrees(props.twdPresentation.displayDegrees)
-  const reading = (item: FleetReading, format: (n: number) => string, load: string) => {
-    const quality = load !== 'ready' ? load : item.status === 'comparable' ? 'Comparable coverage' : item.status === 'partial' ? 'Partial data' : `Unavailable: ${item.reason?.replaceAll('-', ' ') ?? 'no evidence'}`
-    return <span aria-label={`${item.value === null ? quality : format(item.value)}; ${quality}`} title={quality}>{load === 'loading' ? 'Loading' : item.value === null ? '—' : format(item.value)}{load === 'error' && <small>error</small>}{load === 'ready' && item.value !== null && <small>{item.status === 'partial' ? 'partial' : 'comparable'}</small>}</span>
-  }
-  const signed = (n: number) => `${n > 0 && Math.round(n) !== 0 ? '+' : ''}${formatRounded(n)} m`
+  const cell = (quality: ReadingQuality, text: string, label: string) => <>
+    {quality.state === 'loading' ? 'Loading' : quality.state === 'error' ? 'Error' : quality.state === 'unavailable' ? '—' : text}
+    {quality.state === 'partial' && <small>Partial</small>}
+    {quality.reason && <span className="fleet-analysis__sr-only">{`${label}: ${quality.reason}`}</span>}
+  </>
+  const notes = shown ? shown.rows.flatMap((row) => {
+    const entries: [string, ReadingQuality][] = [['Upwind', describeReading(row.result.upwindProgressMeters, row.load)], ['Downwind incl Reach', describeReading(row.result.downwindProgressMeters, row.load)], ['Total', describeReading(row.result.totalProgressMeters, row.load)], ['Delta vs P', describeDelta(row.delta, row.load) as ReadingQuality], ['Distance', describeReading(row.result.distanceMeters, row.load)], ['Avg SOG', describeReading(row.result.avgSogKnots, row.load)]]
+    return entries.filter(([, q]) => q.reason).map(([metric, q]) => `${row.label} · ${metric}: ${q.reason}`)
+  }) : []
+  const interval = shown ? `${formatGpsTime(shown.start)}–${formatGpsTime(shown.end)} UTC · ${Math.floor((shown.end - shown.start) / 60000)} min ${Math.floor(((shown.end - shown.start) / 1000) % 60)} s` : ''
   return <section className="content-section fleet-analysis" data-analysis-panel="fleet" aria-labelledby="analysis-fleet-button">
     <div id="analysis-fleet-panel" hidden={!props.expanded}>
       <div className="start-fleet__controls" role="group" aria-label="Fleet analysis interval">
@@ -89,23 +123,33 @@ export default function FleetAnalysisSection(props: {
         <span className="wind-context__reference">{props.effectiveTwd ? formatTwdSource(props.effectiveTwd.source) : 'Unavailable'}</span>
         {detail && <TwdDetail id="fleet-twd-detail" className="wind-context__twd-detail" reference={props.twdReference} presentation={props.twdPresentation} onAutomatic={() => { props.onTwdReset(); setDetail(false) }} />}
       </div>
-      {props.playing ? <p>Pause replay to view Fleet analysis.</p> : props.coveragePending ? <p>Loading selected Activity tracks.</p> : !restricted ? <p>Select an Analysis Window to view Fleet analysis.</p> : duration < FLEET_ANALYSIS_CONFIG.minAnalysisSeconds ? <p>Insufficient analysis time. Select at least 2 minutes.</p> : !props.expanded ? null : <>
-        <p>Analysed: {formatGpsTime(props.window.start)}–{formatGpsTime(end)} UTC · {Math.floor(duration / 60)} min {Math.floor(duration % 60)} s</p>
-        {evaluateFleetWind(props.effectiveTwd, { start: props.window.start, end }).status === 'unavailable' && <p>Wind reference unavailable for this interval; progress and delta are unavailable.</p>}
-        <p className="wind-context__note">Progress is accumulated along the wind axis; delta is relative to P, not race position. Quality describes coverage and availability.</p>
-        <table className="start-analysis-table fleet-analysis__table" aria-label="Fleet analysis"><thead><tr><th>Boat</th><th>Upwind</th><th>Downwind incl Reach</th><th>Total</th><th>Delta vs P</th><th>Distance</th><th>Avg SOG</th></tr></thead><tbody>
-          {ordered.map(({ activity, label }, index) => {
-            const role = activity.id === props.primaryId ? 'primary' : activity.id === props.comparisonId ? 'comparison' : null
-            const status = role === 'primary' ? props.primaryStatus : role === 'comparison' ? props.comparisonStatus : props.tracks.has(activity.id) ? 'ready' : props.unavailable.get(activity.id) ?? 'loading'
-            const load = status === 'ready' ? 'ready' : status === 'loading' || status === 'idle' ? 'loading' : status === 'error' ? 'error' : 'unavailable'
-            const result = results[index]
-            const delta = deltas[index]
-            return <tr key={activity.id} data-fleet-activity={activity.id}><th scope="row" data-label="Boat"><span className="start-fleet__identity"><span className="start-fleet__role" aria-label={role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'Contextual Activity'} style={{ color: ACTIVITY_COLORS[role ?? 'contextual'] }}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : '●'}</span> {role ? <span className="start-fleet__label" title={label}>{label}</span> : <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === activity.id} onClick={() => setSelectedId(selectedId === activity.id ? null : activity.id)}>{label}</button>}</span></th>
-              <td data-label="Upwind">{reading(result.upwindProgressMeters, signed, load)}</td><td data-label="Downwind incl Reach">{reading(result.downwindProgressMeters, signed, load)}</td><td data-label="Total">{reading(result.totalProgressMeters, signed, load)}</td>
-              <td data-label="Delta vs P" aria-label={delta.status === 'reference' ? 'Primary reference' : delta.status === 'comparable' ? `${signed(delta.meters)}; comparable coverage` : 'Unavailable comparison'}>{delta.status === 'reference' ? 'Reference' : delta.status === 'comparable' ? <>{signed(delta.meters)}<small>comparable</small></> : '—'}</td>
-              <td data-label="Distance">{reading(result.distanceMeters, (n) => `${formatRounded(n)} m`, load)}</td><td data-label="Avg SOG">{reading(result.avgSogKnots, formatSog, load)}</td></tr>
+      {!shown && (props.playing ? <p>Pause replay to view Fleet analysis.</p> : props.coveragePending ? <p>Loading selected Activity tracks.</p> : !restricted ? <p>Select an Analysis Window to view Fleet analysis.</p> : duration < FLEET_ANALYSIS_CONFIG.minAnalysisSeconds ? <p>Insufficient analysis time. Select at least 2 minutes.</p> : null)}
+      {shown && props.expanded && <>
+        <p data-fleet-snapshot={props.playing ? 'frozen' : 'live'}>{shown.scope === 'pause' ? 'Snapshot to pause' : 'Snapshot of Window'}: {interval}</p>
+        {props.playing && <p>Replay is playing. Showing the last paused snapshot; it refreshes at Pause.</p>}
+        {shown.windUnavailable && <p>Wind reference unavailable for this interval; progress and delta are unavailable.</p>}
+        <p className="wind-context__note">Progress is accumulated along the wind axis; delta is relative to P, not race position. Partial marks observed-only values; — is unavailable.</p>
+        <section className="fleet-insights" aria-label="Fleet insights"><h3>Insights</h3><ul>{shown.insights.map((insight) => <li key={insight.key}>{insight.text}</li>)}</ul></section>
+        <div className="start-fleet__controls" role="group" aria-label="Fleet chart">
+          {CHARTS.map(({ kind, label }) => <button key={kind} type="button" className="maneuver-section__collapse" aria-pressed={chart === kind} onClick={() => setChart(kind)}>{label}</button>)}
+        </div>
+        {chartModel && <FleetChart model={chartModel} />}
+        <table className="start-analysis-table fleet-analysis__table" aria-label="Fleet analysis" role="table"><thead role="rowgroup"><tr role="row">{['Boat', 'Upwind', 'Downwind incl Reach', 'Total', 'Delta vs P', 'Distance', 'Avg SOG'].map((name) => <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead><tbody role="rowgroup">
+          {shown.rows.map((row) => {
+            const { role, label, result, delta, load } = row
+            const roleName = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'Contextual Activity'
+            const deltaQuality = describeDelta(delta, load)
+            return <tr role="row" key={row.id} data-fleet-activity={row.id}><th scope="row" role="rowheader" data-label="Boat"><span className="start-fleet__identity"><span className="start-fleet__role" aria-label={roleName} style={{ color: ACTIVITY_COLORS[role] }}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : '●'}</span> {role !== 'contextual' ? <span className="start-fleet__label" title={label}>{label}</span> : <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === row.id} onClick={() => setSelectedId(selectedId === row.id ? null : row.id)}>{label}</button>}</span></th>
+              {([['Upwind', result.upwindProgressMeters, formatSignedMeters], ['Downwind incl Reach', result.downwindProgressMeters, formatSignedMeters], ['Total', result.totalProgressMeters, formatSignedMeters]] as const).map(([name, reading, format]) => {
+                const quality = describeReading(reading, load)
+                return <td role="cell" key={name} data-label={name}>{cell(quality, reading.value === null ? '—' : format(reading.value), name)}</td>
+              })}
+              <td role="cell" data-label="Delta vs P">{deltaQuality.state === 'reference' ? 'Reference' : cell(deltaQuality as ReadingQuality, delta.status === 'comparable' ? formatSignedMeters(delta.meters) : '—', 'Delta vs P')}</td>
+              <td role="cell" data-label="Distance">{cell(describeReading(result.distanceMeters, load), result.distanceMeters.value === null ? '—' : formatMeters(result.distanceMeters.value), 'Distance')}</td>
+              <td role="cell" data-label="Avg SOG">{cell(describeReading(result.avgSogKnots, load), result.avgSogKnots.value === null ? '—' : formatSog(result.avgSogKnots.value), 'Avg SOG')}</td></tr>
           })}
         </tbody></table>
+        {notes.length > 0 && <details className="fleet-analysis__notes"><summary>Data notes ({notes.length})</summary><ul>{notes.map((note) => <li key={note}>{note}</li>)}</ul></details>}
         {selected && <ContextualActivityAffordance identity={formatActivityIdentity(selected.activity)} onCompare={() => { props.onCompare(selected.activity.id); setSelectedId(null) }} />}
       </>}
     </div>

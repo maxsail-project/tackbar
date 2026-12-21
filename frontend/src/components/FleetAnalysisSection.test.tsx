@@ -38,8 +38,8 @@ describe('Fleet panel', () => {
     await render({ primaryId: 'b' })
     expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
     await render({ primaryId: 'b', playing: true, playbackTime: start + 200_000 })
-    expect(container.textContent).toContain('Pause replay')
-    expect(container.querySelector('table')).toBeNull()
+    expect(container.textContent).toContain('Replay is playing')
+    expect(container.querySelector('table')).not.toBeNull()
     expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
     await render({ primaryId: 'b', playing: false, playbackTime: start + 120_000 })
     expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
@@ -81,8 +81,8 @@ describe('Fleet panel', () => {
     base.onTwdStep.mockClear()
     base.onTwdReset.mockClear()
     await act(async () => root.render(<FleetAnalysisSection {...base} tracks={partialTracks} unavailable={new Map([['c', 'error']])} />))
-    expect(container.querySelector('[data-fleet-activity="b"]')!.textContent).toContain('partial')
-    expect(container.querySelector('[data-fleet-activity="c"]')!.textContent).toContain('error')
+    expect(container.querySelector('[data-fleet-activity="b"]')!.textContent).toContain('Partial')
+    expect(container.querySelector('[data-fleet-activity="c"]')!.textContent).toContain('Error')
     await act(async () => (container.querySelector('[aria-label="Increase TWD by 5°"]') as HTMLButtonElement).click())
     expect(base.onTwdStep).toHaveBeenCalledWith(5)
     await act(async () => (container.querySelector('[aria-controls="fleet-twd-detail"]') as HTMLButtonElement).click())
@@ -91,6 +91,163 @@ describe('Fleet panel', () => {
     await act(async () => root.render(<FleetAnalysisSection {...base} coveragePending />))
     expect(container.querySelector('table')).toBeNull()
     expect(container.textContent).toContain('Loading selected Activity tracks')
+    await act(async () => root.unmount())
+  })
+
+  type PanelProps = Parameters<typeof FleetAnalysisSection>[0]
+  const harness = () => {
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const render = (changes: Partial<PanelProps> = {}) => act(async () => root.render(<FleetAnalysisSection {...base} {...changes} />))
+    const text = () => container.querySelector('[data-fleet-snapshot]')?.textContent ?? null
+    return { container, root, render, text }
+  }
+  const calls = () => vi.mocked(engine.calculateFleetAnalysis).mock.calls.length
+
+  it('keeps one frozen paused snapshot during Play, shared by table, chart and Insights, with no calculation', async () => {
+    const { container, root, render, text } = harness()
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
+    await render()
+    const frozen = text()
+    expect(frozen).toContain('00:00:00–00:02:00 UTC')
+    const before = container.querySelector('table')!.textContent
+    const insights = container.querySelector('.fleet-insights')!.textContent
+    const n = calls()
+    await render({ playing: true, playbackTime: start + 200_000 })
+    await render({ playing: true, playbackTime: start + 210_000 })
+    expect(calls()).toBe(n)
+    expect(container.querySelector('[data-fleet-snapshot]')!.getAttribute('data-fleet-snapshot')).toBe('frozen')
+    expect(text()).toContain('00:00:00–00:02:00 UTC')
+    expect(text()).not.toContain('00:03:30')
+    expect(container.querySelector('table')!.textContent).toBe(before)
+    expect(container.querySelector('.fleet-insights')!.textContent).toBe(insights)
+    expect(container.querySelectorAll('[data-fleet-chart-row]').length).toBe(3)
+    await render({ playbackTime: start + 150_000 })
+    expect(calls()).toBe(n + 3)
+    expect(text()).toContain('00:00:00–00:02:30 UTC')
+    expect(container.querySelector('[data-fleet-snapshot]')!.getAttribute('data-fleet-snapshot')).toBe('live')
+    await act(async () => root.unmount())
+  })
+
+  it('retains a Window snapshot during Play and never calculates while playing', async () => {
+    const { container, root, render, text } = harness()
+    await render()
+    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
+    expect(text()).toContain('00:00:00–00:04:00 UTC')
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
+    await render({ playing: true, playbackTime: start + 10_000 })
+    expect(text()).toContain('Snapshot of Window')
+    expect(calls()).toBe(0)
+    await act(async () => root.unmount())
+  })
+
+  it('suppresses the retained snapshot when any dependency changes, and after Reset', async () => {
+    const changes: [string, Partial<PanelProps>][] = [
+      ['TWD', { effectiveTwd: { degrees: 5, source: 'manual' as const } }],
+      ['window start', { window: { start: start + 10_000, end: start + 240_000 } }],
+      ['window end', { window: { start, end: start + 250_000 } }],
+      ['primary', { primaryId: 'b' }],
+      ['comparison', { comparisonId: 'b' }],
+      ['track evidence', { tracks: new Map([...tracks, ['c', { activity_id: 'c', samples }]]) }],
+      ['track samples', { tracks: new Map([['a', { activity_id: 'a', samples: [...samples] }], ['b', tracks.get('b')!]]) }],
+      ['population', { activities: [activity('a', 'Same'), activity('b', 'Same')] }],
+      ['reference status', { primaryStatus: 'loading' as const }],
+      ['Reset to full range', { window: { start, end: start + 300_000 } }],
+    ]
+    for (const [name, change] of changes) {
+      const { container, root, render } = harness()
+      await render()
+      expect(container.querySelector('table'), name).not.toBeNull()
+      await render({ playing: true, ...change })
+      expect(container.querySelector('table'), name).toBeNull()
+      expect(container.textContent, name).toContain('Pause replay')
+      await act(async () => root.unmount())
+    }
+  })
+
+  it('suppresses a snapshot when the scope changes during Play and when no eligible snapshot exists', async () => {
+    const { container, root, render } = harness()
+    await render({ playing: true })
+    expect(container.querySelector('table')).toBeNull()
+    await render()
+    await render({ playing: true })
+    expect(container.querySelector('table')).not.toBeNull()
+    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
+    expect(container.querySelector('table')).toBeNull()
+    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:last-child') as HTMLButtonElement).click())
+    await render({ playing: false, playbackTime: start + 60_000 })
+    expect(container.textContent).toContain('Select at least 2 minutes')
+    expect(container.querySelector('table')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('handles a cursor at the window start, two boats only and duplicate identities', async () => {
+    const { container, root, render } = harness()
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
+    await render({ playbackTime: start, activities: [activity('b', 'Same'), activity('a', 'Same')], unavailable: new Map() })
+    expect(container.textContent).toContain('Insufficient analysis time')
+    expect(calls()).toBe(0)
+    await render({ activities: [activity('b', 'Same'), activity('a', 'Same')], unavailable: new Map() })
+    expect([...container.querySelectorAll('[data-fleet-activity]')].map((r) => r.getAttribute('data-fleet-activity'))).toEqual(['a', 'b'])
+    expect(container.querySelector('[data-fleet-activity="a"]')!.textContent).toContain('Same #1')
+    expect(container.querySelector('[data-fleet-activity="b"]')!.textContent).toContain('Same #2')
+    expect(container.querySelector('.fleet-analysis__notes')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('recalculates only the changed Activity when a sample set changes while paused', async () => {
+    const { root, render } = harness()
+    await render()
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
+    await render({ tracks: new Map([['a', { activity_id: 'a', samples: [...samples] }], ['b', tracks.get('b')!]]) })
+    expect(calls()).toBe(1)
+    await render({ effectiveTwd: { degrees: 10, source: 'manual' as const } })
+    expect(calls()).toBe(4)
+    await act(async () => root.unmount())
+  })
+
+  it('switches charts without recalculation, keeping rows, identities and one common table', async () => {
+    const { container, root, render } = harness()
+    await render({ comparisonId: 'b' })
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
+    const order = () => [...container.querySelectorAll('[data-fleet-chart-row]')].map((r) => r.getAttribute('data-fleet-chart-row'))
+    expect(container.querySelector('[data-fleet-chart]')!.getAttribute('data-fleet-chart')).toBe('progress')
+    expect(order()).toEqual(['a', 'b', 'c'])
+    const group = container.querySelector('[aria-label="Fleet chart"]')!
+    for (const [i, kind] of ['progress', 'delta', 'sog', 'distance'].entries()) {
+      await act(async () => (group.querySelectorAll('button')[i] as HTMLButtonElement).click())
+      expect(container.querySelector('[data-fleet-chart]')!.getAttribute('data-fleet-chart')).toBe(kind)
+      expect(order()).toEqual(['a', 'b', 'c'])
+      expect(group.querySelectorAll('button')[i].getAttribute('aria-pressed')).toBe('true')
+    }
+    expect(container.querySelector('[data-fleet-chart-row="a"]')!.getAttribute('data-state')).toBe('bars')
+    expect(container.querySelector('[data-fleet-chart-row="c"]')!.textContent).toContain('Track not available')
+    expect(container.querySelector('[data-fleet-chart-row="c"] rect')).toBeNull()
+    expect(calls()).toBe(0)
+    await act(async () => root.unmount())
+  })
+
+  it('shows quality by exception with accessible reasons and preserves table semantics', async () => {
+    const { container, root, render } = harness()
+    const partialTracks = new Map(tracks)
+    partialTracks.set('b', { activity_id: 'b', samples: samples.slice(20) })
+    await render({ tracks: partialTracks })
+    expect(container.querySelector('table')!.textContent!.toLowerCase()).not.toContain('comparable coverage')
+    expect(container.querySelector('table')!.textContent).not.toMatch(/comparable$/m)
+    expect(container.querySelector('[data-fleet-activity="a"]')!.textContent!.toLowerCase()).not.toContain('comparable')
+    expect(container.querySelector('[data-fleet-chart]')!.textContent!.toLowerCase()).not.toContain('comparable')
+    const a = container.querySelector('[data-fleet-activity="a"]')!
+    expect(a.textContent).not.toContain('Partial')
+    expect(a.querySelector('.fleet-analysis__sr-only')).toBeNull()
+    const b = container.querySelector('[data-fleet-activity="b"]')!
+    expect(b.querySelector('td[data-label="Upwind"] .fleet-analysis__sr-only')!.textContent).toBe('Upwind: Partial: observed part of the interval only')
+    expect(container.querySelector('[data-fleet-activity="c"] td[data-label="Avg SOG"] .fleet-analysis__sr-only')!.textContent).toBe('Avg SOG: Track not available')
+    expect(container.querySelector('details.fleet-analysis__notes summary')!.textContent).toContain('Data notes')
+    const table = container.querySelector('table')!
+    expect(table.getAttribute('role')).toBe('table')
+    expect([...table.querySelectorAll('thead th')].every((th) => th.getAttribute('scope') === 'col' && th.getAttribute('role') === 'columnheader')).toBe(true)
+    expect([...table.querySelectorAll('tbody th')].every((th) => th.getAttribute('scope') === 'row' && th.getAttribute('role') === 'rowheader')).toBe(true)
+    expect(table.querySelectorAll('tbody td[role="cell"]').length).toBe(18)
     await act(async () => root.unmount())
   })
 })

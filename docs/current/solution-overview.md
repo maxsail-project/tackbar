@@ -109,7 +109,8 @@ flowchart TB
   During explicit Start context, its optional Fleet SOG overlay shows authorized
   contextual Activities on that same window without expanding other analytics.
   The paused Fleet Analysis panel also provides bounded accumulated progress,
-  distance and speed readings across authorized visible Activities.
+  distance and speed readings across authorized visible Activities, with a
+  factual Insights summary and one selectable chart over the same paused snapshot.
 - **Maneuver analytics are evidence-based.** Candidate events are not
   automatic tack/gybe classifications.
 - **Session context is optional.** Historical/modelled weather and marine

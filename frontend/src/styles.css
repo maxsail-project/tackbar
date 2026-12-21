@@ -4096,13 +4096,33 @@ input:focus-visible {
 .fleet-analysis__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
 .fleet-analysis__table th, .fleet-analysis__table td { padding: 8px 3px; overflow-wrap: anywhere; }
 .fleet-analysis__table small { display: block; }
+.fleet-analysis__sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fleet-analysis__table td { position: relative; }
+.fleet-analysis__notes { margin: 8px 0; font-size: 0.78rem; }
+.fleet-analysis__notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.fleet-insights h3 { margin: 8px 0 4px; font-size: 0.9rem; }
+.fleet-insights ul { margin: 0 0 8px; padding-left: 18px; font-size: 0.78rem; }
+.fleet-chart { margin: 8px 0 12px; min-width: 0; }
+.fleet-chart figcaption { font-size: 0.78rem; font-weight: 600; margin-bottom: 4px; }
+.fleet-chart ul { list-style: none; margin: 0; padding: 0; }
+.fleet-chart__legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; margin-bottom: 4px; }
+.fleet-chart__rows li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px 0; font-size: 0.74rem; min-width: 0; }
+.fleet-chart__label, .fleet-chart__value { overflow-wrap: anywhere; }
+.fleet-chart__plot { width: 100%; height: 18px; display: block; background: rgba(104, 119, 123, 0.08); }
+.fleet-chart__seg { fill: var(--fleet-color, #68777b); }
+.fleet-chart__seg--downwind { fill-opacity: 0.45; stroke: var(--fleet-color, #68777b); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fleet-chart__seg--partial { stroke: #17323a; stroke-width: 1.5; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; fill-opacity: 0.55; }
+.fleet-chart__zero { stroke: #17323a; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.55; }
+.fleet-chart__tick, .fleet-chart__reference { stroke: var(--fleet-color, #68777b); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.fleet-chart__scale { display: flex; justify-content: space-between; font-size: 0.68rem; color: #526d74; }
+@media (min-width: 601px) { .fleet-chart__rows li { grid-template-columns: minmax(90px, 22%) minmax(0, 1fr) minmax(0, 36%); align-items: center; gap: 8px; } }
 @media (max-width: 600px) {
   .fleet-analysis__table, .fleet-analysis__table tbody, .fleet-analysis__table tr { display: block; width: 100%; }
   .fleet-analysis__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .fleet-analysis__table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid currentColor; }
   .fleet-analysis__table th, .fleet-analysis__table td { display: block; min-width: 0; text-align: left; }
   .fleet-analysis__table th { grid-column: 1 / -1; }
-  .fleet-analysis__table td::before { content: attr(data-label) ': '; font-weight: 600; }
+  .fleet-analysis__table td::before { content: attr(data-label) ': '; content: attr(data-label) ': ' / ''; font-weight: 600; }
 }
 .start-fleet__boat-column { width: 30%; }
 .start-fleet__table th,
