@@ -1,5 +1,6 @@
 import type { FleetActivityResult, FleetProgressDelta, FleetReading, FleetReadingReason } from './fleetAnalysis'
 import { formatRounded, formatSog } from './numberFormat'
+export { formatSogNumber } from './numberFormat'
 
 /**
  * Pure presentation helpers for the Fleet Analysis panel (Issue #307.3): row model, per-reading
@@ -24,6 +25,8 @@ export function formatSignedMeters(value: number) {
   return `${value > 0 && Math.round(value) !== 0 ? '+' : ''}${formatRounded(value)} m`
 }
 export const formatMeters = (value: number) => `${formatRounded(value)} m`
+/** Signed metres without unit, for matrix cells whose column header carries the unit. */
+export const formatSignedNumber = (value: number) => `${value > 0 && Math.round(value) !== 0 ? '+' : ''}${formatRounded(value)}`
 
 const REASONS: Record<FleetReadingReason, string> = {
   'insufficient-duration': 'Interval too short',
@@ -74,7 +77,12 @@ export interface ChartRow {
   state: 'bars' | 'reference' | 'missing'
   segments: ChartSegment[]
   partial: boolean
+  /** Concise visible value (Progress shows the net Total). */
   valueText: string
+  /** Full breakdown for assistive technology (Progress Upwind / Downwind); null when valueText is complete. */
+  detailText: string | null
+  /** Net Total for the Progress marker; null when unavailable. */
+  total: number | null
   note: string | null
 }
 export interface FleetChartModel {
@@ -87,14 +95,14 @@ export interface FleetChartModel {
 }
 
 const CHART_TITLES: Record<FleetChartKind, { title: string, unit: string }> = {
-  progress: { title: 'Progress: Upwind and Downwind incl. Reach contributions', unit: 'm' },
-  delta: { title: 'Total progress delta vs P (not race position)', unit: 'm' },
-  sog: { title: 'Average SOG', unit: 'kt' },
-  distance: { title: 'Distance', unit: 'm' },
+  progress: { title: 'Progress along the wind axis (m): Upwind and Downwind incl. Reach', unit: 'm' },
+  delta: { title: 'Total progress delta vs P (m, not race position)', unit: 'm' },
+  sog: { title: 'Average SOG (kt)', unit: 'kt' },
+  distance: { title: 'Distance sailed (m)', unit: 'm' },
 }
 
 function base(row: FleetRow, note: string | null, valueText = '—'): ChartRow {
-  return { id: row.id, label: row.label, role: row.role, state: 'missing', segments: [], partial: false, valueText, note }
+  return { id: row.id, label: row.label, role: row.role, state: 'missing', segments: [], partial: false, valueText, detailText: null, total: null, note }
 }
 
 function finishDomain(min: number, max: number) {
@@ -132,8 +140,9 @@ export function buildFleetChart(kind: FleetChartKind, rows: readonly FleetRow[])
       const partial = parts.length < 2 || parts.some((p) => p.reading.status === 'partial')
       return {
         ...base(row, partial ? 'Partial: observed part of the interval only' : null),
-        state: 'bars', segments, partial,
-        valueText: `${part('Upwind', result.upwindProgressMeters)} · ${part('Downwind', result.downwindProgressMeters)} · Total ${total === null ? '—' : formatSignedMeters(total)}`,
+        state: 'bars', segments, partial, total,
+        valueText: `Total ${total === null ? '—' : formatSignedMeters(total)}`,
+        detailText: `${part('Upwind', result.upwindProgressMeters)} · ${part('Downwind incl. Reach', result.downwindProgressMeters)}`,
       }
     }
     if (kind === 'delta') {
@@ -154,10 +163,60 @@ export function buildFleetChart(kind: FleetChartKind, rows: readonly FleetRow[])
       state: 'bars', segments: [{ part: 'value', from: 0, to: reading.value }], partial: q.state === 'partial',
     }
   })
+  if (kind === 'delta') {
+    // Zero-centred and symmetric about the P reference, so equal gains and losses look equal.
+    const extent = Math.max(Math.abs(min), Math.abs(max)) || 1
+    min = -extent
+    max = extent
+  }
   return {
     kind, ...meta, domain: finishDomain(min, max), rows: out,
     legend: kind === 'progress' ? [{ part: 'upwind', label: 'Upwind' }, { part: 'downwind', label: 'Downwind incl. Reach' }] : [],
   }
+}
+
+// ---- Plot geometry -------------------------------------------------------------------------
+
+/** Width of the shared plot region in plot units; bars and axis ticks both use this 0–100 scale. */
+export const PLOT_WIDTH = 100
+
+/** The one numeric transform from a chart value to a plot position (0 = domain min, PLOT_WIDTH = domain max). */
+export function plotPosition(domain: { min: number, max: number }, value: number) {
+  const span = domain.max - domain.min
+  if (span <= 0) return 0
+  return Math.min(PLOT_WIDTH, Math.max(0, ((value - domain.min) / span) * PLOT_WIDTH))
+}
+
+export function segmentGeometry(domain: { min: number, max: number }, segment: ChartSegment) {
+  const x = plotPosition(domain, segment.from)
+  return { x, width: plotPosition(domain, segment.to) - x }
+}
+
+export interface ChartTick { value: number, position: number, label: string, anchor: 'start' | 'middle' | 'end' }
+
+const NEAR_ZERO_PERCENT = 16
+const EDGE_PERCENT = 10
+
+function tickLabel(kind: FleetChartKind, value: number) {
+  if (kind === 'sog') return formatSog(value)
+  if (kind === 'distance') return formatMeters(value)
+  if (value === 0) return kind === 'delta' ? 'P · 0 m' : '0 m'
+  return formatSignedMeters(value)
+}
+
+/** Axis ticks (domain ends and, when inside the domain, zero) positioned by the bars' own transform. */
+export function chartTicks(model: Pick<FleetChartModel, 'kind' | 'domain'>): ChartTick[] {
+  const { kind, domain } = model
+  const values = [domain.min]
+  if (domain.min < 0 && domain.max > 0) values.push(0)
+  values.push(domain.max)
+  const ticks = values.map((value): ChartTick => {
+    const position = plotPosition(domain, value)
+    return { value, position, label: tickLabel(kind, value), anchor: position < EDGE_PERCENT ? 'start' : position > PLOT_WIDTH - EDGE_PERCENT ? 'end' : 'middle' }
+  })
+  const zero = domain.min < 0 && domain.max > 0 ? ticks[1] : null
+  // An end label too close to the zero label would overprint it: the zero label wins.
+  return ticks.filter((tick) => !zero || tick === zero || Math.abs(tick.position - zero.position) >= NEAR_ZERO_PERCENT)
 }
 
 // ---- Insights ------------------------------------------------------------------------------
@@ -244,6 +303,8 @@ export interface FleetSnapshotInputs {
   primaryId: string
   comparisonId: string | null
   ids: readonly string[]
+  /** Displayed identities (with duplicate suffixes); a change suppresses a retained snapshot. */
+  labels: readonly string[]
   loads: readonly string[]
   samples: readonly unknown[]
 }
@@ -253,5 +314,5 @@ const sameList = (a: readonly unknown[], b: readonly unknown[]) => a.length === 
 export function isFleetSnapshotValid(snapshot: FleetSnapshotInputs, current: FleetSnapshotInputs) {
   return snapshot.scope === current.scope && snapshot.start === current.start && snapshot.windowEnd === current.windowEnd
     && snapshot.windKey === current.windKey && snapshot.primaryId === current.primaryId && snapshot.comparisonId === current.comparisonId
-    && sameList(snapshot.ids, current.ids) && sameList(snapshot.loads, current.loads) && sameList(snapshot.samples, current.samples)
+    && sameList(snapshot.ids, current.ids) && sameList(snapshot.labels, current.labels) && sameList(snapshot.loads, current.loads) && sameList(snapshot.samples, current.samples)
 }

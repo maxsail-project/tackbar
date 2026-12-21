@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FleetActivityResult, FleetProgressDelta, FleetReading } from './fleetAnalysis'
-import { buildFleetChart, deriveFleetInsights, describeDelta, describeReading, isFleetSnapshotValid, type FleetLoad, type FleetRole, type FleetRow, type FleetSnapshotInputs } from './fleetPresentation'
+import { buildFleetChart, chartTicks, deriveFleetInsights, describeDelta, describeReading, isFleetSnapshotValid, plotPosition, segmentGeometry, type FleetLoad, type FleetRole, type FleetRow, type FleetSnapshotInputs } from './fleetPresentation'
 
 const ok = (value: number): FleetReading => ({ status: 'comparable', value, reason: null })
 const partial = (value: number): FleetReading => ({ status: 'partial', value, reason: null })
@@ -31,7 +31,7 @@ describe('fleet chart model', () => {
     expect(chart.domain).toEqual({ min: -30, max: 100 })
     expect(chart.rows[0].segments).toEqual([{ part: 'upwind', from: 0, to: 100 }, { part: 'downwind', from: -30, to: 0 }])
     expect(chart.rows[1].segments).toEqual([{ part: 'upwind', from: -20, to: 0 }, { part: 'downwind', from: 0, to: 50 }])
-    expect(chart.rows[0].valueText).toBe('Upwind +100 m · Downwind −30 m · Total +70 m')
+    expect(chart.rows[0]).toMatchObject({ valueText: 'Total +70 m', detailText: 'Upwind +100 m · Downwind incl. Reach −30 m', total: 70 })
     expect(chart.rows[2].segments.every((s) => s.from === 0 && s.to === 0)).toBe(true)
     expect(chart.rows[2].state).toBe('bars')
     expect(chart.rows[3]).toMatchObject({ state: 'bars', partial: true })
@@ -44,7 +44,7 @@ describe('fleet chart model', () => {
     expect(chart.rows[1].segments).toEqual([{ part: 'value', from: -40.4, to: 0 }])
     expect(chart.rows[2].segments).toEqual([{ part: 'value', from: 0, to: 0 }])
     expect(chart.rows[3]).toMatchObject({ state: 'missing', note: 'Total progress is not fully comparable' })
-    expect(chart.domain).toEqual({ min: -40.4, max: 0 })
+    expect(chart.domain).toEqual({ min: -40.4, max: 40.4 })
   })
   it('scales SOG and Distance from zero, distinguishing real zero, partial and missing', () => {
     const data = [
@@ -61,6 +61,55 @@ describe('fleet chart model', () => {
     expect(dist.domain).toEqual({ min: 0, max: 300 })
     expect(dist.rows[0]).toMatchObject({ state: 'bars', valueText: '0 m', segments: [{ part: 'value', from: 0, to: 0 }] })
     expect(dist.rows[2].segments).toEqual([])
+  })
+})
+
+describe('fleet chart geometry', () => {
+  const asymmetric = { kind: 'progress' as const, domain: { min: -30, max: 100 } }
+  it('uses one numeric transform for bars and axis ticks over the same 0–100 plot region', () => {
+    expect(plotPosition(asymmetric.domain, -30)).toBe(0)
+    expect(plotPosition(asymmetric.domain, 100)).toBe(100)
+    expect(plotPosition(asymmetric.domain, 0)).toBeCloseTo(23.0769, 3)
+    expect(plotPosition(asymmetric.domain, 1000)).toBe(100)
+    const ticks = chartTicks(asymmetric)
+    expect(ticks.map((t) => [t.label, t.anchor])).toEqual([['−30 m', 'start'], ['0 m', 'middle'], ['+100 m', 'end']])
+    const up = segmentGeometry(asymmetric.domain, { part: 'upwind', from: 0, to: 100 })
+    const down = segmentGeometry(asymmetric.domain, { part: 'downwind', from: -30, to: 0 })
+    expect(ticks[1].position).toBe(up.x)
+    expect(ticks[1].position).toBe(down.x + down.width)
+    expect(ticks[2].position).toBe(up.x + up.width)
+    expect(ticks[0].position).toBe(down.x)
+  })
+  it('puts the zero tick label first when an end label would overprint it', () => {
+    expect(chartTicks({ kind: 'progress', domain: { min: -5, max: 100 } }).map((t) => t.label)).toEqual(['0 m', '+100 m'])
+    expect(chartTicks({ kind: 'progress', domain: { min: 0, max: 100 } }).map((t) => t.label)).toEqual(['0 m', '+100 m'])
+  })
+  it('builds a symmetric zero-centred Delta vs P domain and zero-based non-negative scales', () => {
+    const delta = buildFleetChart('delta', [
+      row('a', 'primary', { delta: { status: 'reference' } }),
+      row('b', 'contextual', { delta: { status: 'comparable', meters: -40 } }),
+      row('c', 'contextual', { delta: { status: 'comparable', meters: 10 } }),
+      row('d', 'contextual', { load: 'error' }),
+    ])
+    expect(delta.domain).toEqual({ min: -40, max: 40 })
+    expect(chartTicks(delta).map((t) => [t.label, t.position])).toEqual([['−40 m', 0], ['P · 0 m', 50], ['+40 m', 100]])
+    expect(plotPosition(delta.domain, 0)).toBe(50)
+    expect(buildFleetChart('delta', [row('a', 'primary', { delta: { status: 'reference' } })]).domain).toEqual({ min: -1, max: 1 })
+    const sog = buildFleetChart('sog', [row('a', 'primary', { sog: ok(5) }), row('b', 'contextual', { sog: ok(2.5) })])
+    expect(chartTicks(sog).map((t) => [t.label, t.position])).toEqual([['0.0 kt', 0], ['5.0 kt', 100]])
+    const dist = buildFleetChart('distance', [row('a', 'primary', { dist: ok(800) })])
+    expect(chartTicks(dist).map((t) => t.label)).toEqual(['0 m', '800 m'])
+    expect(segmentGeometry(dist.domain, dist.rows[0].segments[0])).toEqual({ x: 0, width: 100 })
+  })
+  it('carries the net Total marker and distinguishes missing, reference and real zero', () => {
+    const chart = buildFleetChart('progress', [
+      row('a', 'primary', { up: ok(60), down: ok(-20) }),
+      row('b', 'contextual', { up: ok(0), down: ok(0) }),
+      row('c', 'contextual', {}),
+    ])
+    expect(chart.rows.map((r) => r.total)).toEqual([40, 0, null])
+    expect(chart.rows.map((r) => r.state)).toEqual(['bars', 'bars', 'missing'])
+    expect(chart.rows[2].segments).toEqual([])
   })
 })
 
@@ -125,12 +174,12 @@ describe('fleet insights', () => {
 
 describe('fleet snapshot validity', () => {
   const samples = [{}]
-  const inputs: FleetSnapshotInputs = { scope: 'pause', start: 1, windowEnd: 9, windKey: 'w', primaryId: 'a', comparisonId: null, ids: ['a', 'b'], loads: ['primary:ready', 'contextual:ready'], samples: [samples, samples] }
+  const inputs: FleetSnapshotInputs = { scope: 'pause', start: 1, windowEnd: 9, windKey: 'w', primaryId: 'a', comparisonId: null, ids: ['a', 'b'], labels: ['A', 'B'], loads: ['primary:ready', 'contextual:ready'], samples: [samples, samples] }
   it('stays valid only while every input is identical', () => {
     expect(isFleetSnapshotValid(inputs, { ...inputs })).toBe(true)
     const changes: Partial<FleetSnapshotInputs>[] = [
       { scope: 'window' }, { start: 2 }, { windowEnd: 8 }, { windKey: 'x' }, { primaryId: 'b' }, { comparisonId: 'b' },
-      { ids: ['a'] }, { loads: ['primary:ready', 'contextual:error'] }, { samples: [samples, [{}]] },
+      { ids: ['a'] }, { labels: ['A', 'B #2'] }, { labels: ['A2', 'B'] }, { loads: ['primary:ready', 'contextual:error'] }, { samples: [samples, [{}]] },
     ]
     for (const change of changes) expect(isFleetSnapshotValid(inputs, { ...inputs, ...change })).toBe(false)
   })

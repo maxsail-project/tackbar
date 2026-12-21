@@ -4093,36 +4093,77 @@ input:focus-visible {
 .start-analysis-detail-disclosure > button { min-height: 44px; }
 .start-fleet { margin-top: 12px; min-width: 0; }
 .start-fleet__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
-.fleet-analysis__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
-.fleet-analysis__table th, .fleet-analysis__table td { padding: 8px 3px; overflow-wrap: anywhere; }
-.fleet-analysis__table small { display: block; }
+/* Fleet analysis (#307): compact, comparison-first. Controls reuse the Viewer selector convention. */
+.fleet-analysis__panel { container-type: inline-size; }
+.fleet-analysis__control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; }
+.fleet-analysis__control-label { flex: 0 0 3.6rem; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #526d74; }
+.fleet-analysis__controls { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.fleet-analysis__controls .start-analysis-selector__button { min-width: 44px; font-size: 0.78rem; }
+.fleet-analysis__controls .start-analysis-selector__button[aria-pressed="true"] { padding: 5px 9px; border: 2px solid #28788a; background: #d3eaee; color: #0f2d36; font-weight: 800; }
+.fleet-analysis__controls .start-analysis-selector__button[aria-pressed="true"]::before { content: "✓ "; content: "✓ " / ""; }
 .fleet-analysis__sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fleet-analysis__explain { overflow-wrap: anywhere; }
+.fleet-analysis__matrices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 14px; margin: 6px 0; min-width: 0; }
+.fleet-analysis__table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+.fleet-analysis__table caption { padding: 0 0 2px; text-align: left; font-size: 0.74rem; font-weight: 800; color: #17323a; }
+.fleet-analysis__table th, .fleet-analysis__table td { padding: 3px 3px; overflow-wrap: anywhere; hyphens: none; text-align: right; vertical-align: middle; line-height: 1.2; }
+.fleet-analysis__table thead th { font-weight: 700; color: #31515a; border-bottom: 1px solid #b8cbd0; vertical-align: bottom; }
+.fleet-analysis__table tbody th, .fleet-analysis__table tbody td { border-bottom: 1px solid #e1eaec; }
+.fleet-analysis__table th:first-child { width: 28%; text-align: left; }
+.fleet-analysis__table--progress th:nth-child(3) { width: 21%; }
+.fleet-analysis__table--performance th:first-child { width: 40%; }
 .fleet-analysis__table td { position: relative; }
-.fleet-analysis__notes { margin: 8px 0; font-size: 0.78rem; }
+.fleet-analysis__table small { display: block; font-size: 0.64rem; color: #526d74; }
+.fleet-analysis__unit { font-weight: 400; white-space: nowrap; }
+.fleet-analysis__identity { display: flex; align-items: center; gap: 3px; min-width: 0; min-height: 28px; font-weight: 600; text-align: left; }
+.fleet-analysis__label { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.fleet-analysis__label--button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline dotted; cursor: pointer; }
+.fleet-analysis__label--button:focus-visible { outline: 2px solid #28788a; outline-offset: 2px; }
+.fleet-analysis__notes { margin: 6px 0; font-size: 0.74rem; }
 .fleet-analysis__notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-.fleet-insights h3 { margin: 8px 0 4px; font-size: 0.9rem; }
-.fleet-insights ul { margin: 0 0 8px; padding-left: 18px; font-size: 0.78rem; }
-.fleet-chart { margin: 8px 0 12px; min-width: 0; }
-.fleet-chart figcaption { font-size: 0.78rem; font-weight: 600; margin-bottom: 4px; }
+.fleet-analysis__notes li, .fleet-insights li { overflow-wrap: anywhere; }
+.fleet-insights h3 { margin: 6px 0 2px; font-size: 0.86rem; }
+.fleet-insights ul { margin: 0 0 6px; padding-left: 18px; font-size: 0.76rem; }
+@container (min-width: 34rem) {
+  .fleet-analysis__matrices { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+}
+/* Chart: rows and the axis share one grid template, so axis ticks use the bars' exact plot region. */
+.fleet-chart { --fleet-chart-cols: 7.5rem minmax(0, 1fr) 5.75rem; --fleet-chart-gap: 8px; margin: 6px 0 8px; min-width: 0; }
+.fleet-chart figcaption { font-size: 0.76rem; font-weight: 700; margin-bottom: 3px; overflow-wrap: anywhere; }
 .fleet-chart ul { list-style: none; margin: 0; padding: 0; }
-.fleet-chart__legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; margin-bottom: 4px; }
-.fleet-chart__rows li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px 0; font-size: 0.74rem; min-width: 0; }
-.fleet-chart__label, .fleet-chart__value { overflow-wrap: anywhere; }
-.fleet-chart__plot { width: 100%; height: 18px; display: block; background: rgba(104, 119, 123, 0.08); }
+.fleet-chart__legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 0.68rem; margin-bottom: 3px; color: #31515a; }
+.fleet-chart__legend li { display: flex; align-items: center; gap: 4px; }
+.fleet-chart__rows li { display: grid; grid-template-columns: var(--fleet-chart-cols); column-gap: var(--fleet-chart-gap); align-items: center; padding: 2px 0; min-width: 0; min-height: 24px; font-size: 0.72rem; }
+.fleet-chart__label, .fleet-chart__value { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.fleet-chart__value { position: relative; font-variant-numeric: tabular-nums; }
+.fleet-chart__value small { display: block; font-size: 0.64rem; color: #526d74; }
+.fleet-chart__plot { width: 100%; height: 16px; display: block; background: rgba(104, 119, 123, 0.08); }
+.fleet-chart__plot--missing { background: repeating-linear-gradient(135deg, rgba(104, 119, 123, 0.22) 0 2px, transparent 2px 6px); }
 .fleet-chart__seg { fill: var(--fleet-color, #68777b); }
-.fleet-chart__seg--downwind { fill-opacity: 0.45; stroke: var(--fleet-color, #68777b); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.fleet-chart__seg--partial { stroke: #17323a; stroke-width: 1.5; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; fill-opacity: 0.55; }
+.fleet-chart__seg--upwind { fill-opacity: 1; }
+.fleet-chart__seg--downwind { fill-opacity: 0.4; stroke: var(--fleet-color, #68777b); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* Partial adds a dashed outline only: it must not override the family fill, so Upwind and Downwind stay distinct. */
+.fleet-chart__seg--partial { stroke: #17323a; stroke-width: 1.5; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .fleet-chart__zero { stroke: #17323a; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.55; }
 .fleet-chart__tick, .fleet-chart__reference { stroke: var(--fleet-color, #68777b); stroke-width: 3; vector-effect: non-scaling-stroke; }
-.fleet-chart__scale { display: flex; justify-content: space-between; font-size: 0.68rem; color: #526d74; }
-@media (min-width: 601px) { .fleet-chart__rows li { grid-template-columns: minmax(90px, 22%) minmax(0, 1fr) minmax(0, 36%); align-items: center; gap: 8px; } }
-@media (max-width: 600px) {
-  .fleet-analysis__table, .fleet-analysis__table tbody, .fleet-analysis__table tr { display: block; width: 100%; }
-  .fleet-analysis__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .fleet-analysis__table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid currentColor; }
-  .fleet-analysis__table th, .fleet-analysis__table td { display: block; min-width: 0; text-align: left; }
-  .fleet-analysis__table th { grid-column: 1 / -1; }
-  .fleet-analysis__table td::before { content: attr(data-label) ': '; content: attr(data-label) ': ' / ''; font-weight: 600; }
+.fleet-chart__tick--downwind { stroke-opacity: 0.45; }
+.fleet-chart__tick--partial { stroke-dasharray: 1.5 1.5; }
+.fleet-chart__reference { stroke-width: 4; }
+.fleet-chart__total { stroke: #17323a; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.fleet-chart__axis { display: grid; grid-template-columns: var(--fleet-chart-cols); column-gap: var(--fleet-chart-gap); }
+.fleet-chart__axis-plot { grid-column: 2; position: relative; height: 1.15rem; border-top: 1px solid #8ea3a9; }
+.fleet-chart__tick-mark { position: absolute; top: 0; width: 1px; height: 4px; background: #8ea3a9; }
+.fleet-chart__tick-label { position: absolute; top: 4px; font-size: 0.64rem; line-height: 1; white-space: nowrap; color: #526d74; }
+.fleet-chart__tick-label--start { transform: none; }
+.fleet-chart__tick-label--middle { transform: translateX(-50%); }
+.fleet-chart__tick-label--end { transform: translateX(-100%); }
+@container (max-width: 27rem) {
+  .fleet-chart__rows li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; padding: 3px 0; }
+  .fleet-chart__label { grid-area: 1 / 1; }
+  .fleet-chart__value { grid-area: 1 / 2; text-align: right; }
+  .fleet-chart__plot { grid-area: 2 / 1 / 3 / 3; }
+  .fleet-chart__axis { grid-template-columns: minmax(0, 1fr); }
+  .fleet-chart__axis-plot { grid-column: 1; }
 }
 .start-fleet__boat-column { width: 30%; }
 .start-fleet__table th,

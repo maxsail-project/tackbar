@@ -7,10 +7,10 @@ import { formatActivityIdentity, formatActivitySelectorIdentity } from '../utils
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
 import { calculateFleetAnalysis, deriveFleetProgressDeltas, evaluateFleetWind, type FleetActivityResult } from '../utils/fleetAnalysis'
 import {
-  buildFleetChart, deriveFleetInsights, describeDelta, describeReading, formatMeters, formatSignedMeters, isFleetSnapshotValid,
+  buildFleetChart, deriveFleetInsights, describeDelta, describeReading, formatSignedNumber, isFleetSnapshotValid,
   type FleetChartKind, type FleetInsight, type FleetLoad, type FleetRole, type FleetRow, type FleetSnapshotInputs, type ReadingQuality,
 } from '../utils/fleetPresentation'
-import { formatSog } from '../utils/numberFormat'
+import { formatRounded, formatSogNumber } from '../utils/numberFormat'
 import { formatGpsTime } from '../utils/replay'
 import type { TwdReference } from '../utils/twdReference'
 import { formatTwdDegrees, type TwdPresentation } from '../utils/twdPresentation'
@@ -21,7 +21,12 @@ import { TwdDetail, TwdStepper } from './TwdControl'
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'not-found' | 'error'
 interface Snapshot { inputs: FleetSnapshotInputs, start: number, end: number, scope: 'window' | 'pause', rows: FleetRow[], insights: FleetInsight[], windUnavailable: boolean }
-const CHARTS: { kind: FleetChartKind, label: string }[] = [{ kind: 'progress', label: 'Progress' }, { kind: 'delta', label: 'Delta vs P' }, { kind: 'sog', label: 'Avg SOG' }, { kind: 'distance', label: 'Distance' }]
+const CHARTS: { kind: FleetChartKind, label: string }[] = [{ kind: 'progress', label: 'Progress' }, { kind: 'delta', label: 'Delta vs P' }, { kind: 'sog', label: 'Avg SOG' }, { kind: 'distance', label: 'Distance sailed' }]
+const PROGRESS_COLUMNS = [
+  { name: 'Boat', unit: '', aria: undefined }, { name: 'Upwind', unit: 'm', aria: undefined }, { name: 'Downwind incl. Reach', unit: 'm', aria: undefined },
+  { name: 'Total', unit: 'm', aria: undefined }, { name: 'Δ vs P', unit: 'm', aria: 'Delta vs P (metres)' },
+]
+const PERFORMANCE_COLUMNS = [{ name: 'Boat', unit: '' }, { name: 'Distance sailed', unit: 'm' }, { name: 'Avg SOG', unit: 'kt' }]
 type CacheEntry = { samples: ActivityTrack['samples'] | null, start: number, end: number, windKey: string, result: FleetActivityResult }
 
 export default function FleetAnalysisSection(props: {
@@ -31,7 +36,7 @@ export default function FleetAnalysisSection(props: {
   effectiveTwd: EffectiveTwd | null, twdReference: TwdReference, twdPresentation: TwdPresentation
   onTwdStep: (step: -5 | 5) => void, onTwdReset: () => void, onCompare: (id: string) => void
 }) {
-  const [scope, setScope] = useState<'window' | 'pause'>('pause')
+  const [scope, setScope] = useState<'window' | 'pause'>('window')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
@@ -74,7 +79,7 @@ export default function FleetAnalysisSection(props: {
   })
   const inputs: FleetSnapshotInputs = {
     scope, start: props.window.start, windowEnd: props.window.end, windKey, primaryId: props.primaryId, comparisonId: props.comparisonId,
-    ids: rowInfo.map((row) => row.id), loads: rowInfo.map((row) => `${row.role}:${row.load}`), samples: rowInfo.map((row) => row.samples),
+    ids: rowInfo.map((row) => row.id), labels: rowInfo.map((row) => row.label), loads: rowInfo.map((row) => `${row.role}:${row.load}`), samples: rowInfo.map((row) => row.samples),
   }
   // Calculations run only for an open, paused, eligible interval. That result is the snapshot every
   // presentation reads; while playing it is kept only if every input is unchanged.
@@ -100,21 +105,31 @@ export default function FleetAnalysisSection(props: {
   const chartModel = useMemo(() => shown ? buildFleetChart(chart, shown.rows) : null, [shown, chart])
   const selected = ordered.find(({ activity }) => activity.id === selectedId && activity.id !== props.primaryId && activity.id !== props.comparisonId)
   const value = props.twdPresentation.displayDegrees === null ? '—' : formatTwdDegrees(props.twdPresentation.displayDegrees)
+  // Identity cell: P/C/contextual marker plus the wrapped label; only the first matrix carries the Compare action.
+  const identityCell = ({ id, role, label }: FleetRow, interactive: boolean) => {
+    const roleName = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'Contextual Activity'
+    return <span className="start-fleet__identity fleet-analysis__identity"><span className="start-fleet__role" aria-label={roleName} style={{ color: ACTIVITY_COLORS[role] }}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : '●'}</span>{' '}
+      {role !== 'contextual' || !interactive ? <span className="fleet-analysis__label" title={label}>{label}</span>
+        : <button type="button" className="fleet-analysis__label fleet-analysis__label--button" title={label} aria-label={label} aria-expanded={selectedId === id} onClick={() => setSelectedId(selectedId === id ? null : id)}>{label}</button>}</span>
+  }
   const cell = (quality: ReadingQuality, text: string, label: string) => <>
     {quality.state === 'loading' ? 'Loading' : quality.state === 'error' ? 'Error' : quality.state === 'unavailable' ? '—' : text}
     {quality.state === 'partial' && <small>Partial</small>}
     {quality.reason && <span className="fleet-analysis__sr-only">{`${label}: ${quality.reason}`}</span>}
   </>
   const notes = shown ? shown.rows.flatMap((row) => {
-    const entries: [string, ReadingQuality][] = [['Upwind', describeReading(row.result.upwindProgressMeters, row.load)], ['Downwind incl Reach', describeReading(row.result.downwindProgressMeters, row.load)], ['Total', describeReading(row.result.totalProgressMeters, row.load)], ['Delta vs P', describeDelta(row.delta, row.load) as ReadingQuality], ['Distance', describeReading(row.result.distanceMeters, row.load)], ['Avg SOG', describeReading(row.result.avgSogKnots, row.load)]]
+    const entries: [string, ReadingQuality][] = [['Upwind', describeReading(row.result.upwindProgressMeters, row.load)], ['Downwind incl Reach', describeReading(row.result.downwindProgressMeters, row.load)], ['Total', describeReading(row.result.totalProgressMeters, row.load)], ['Delta vs P', describeDelta(row.delta, row.load) as ReadingQuality], ['Distance sailed', describeReading(row.result.distanceMeters, row.load)], ['Avg SOG', describeReading(row.result.avgSogKnots, row.load)]]
     return entries.filter(([, q]) => q.reason).map(([metric, q]) => `${row.label} · ${metric}: ${q.reason}`)
   }) : []
   const interval = shown ? `${formatGpsTime(shown.start)}–${formatGpsTime(shown.end)} UTC · ${Math.floor((shown.end - shown.start) / 60000)} min ${Math.floor(((shown.end - shown.start) / 1000) % 60)} s` : ''
   return <section className="content-section fleet-analysis" data-analysis-panel="fleet" aria-labelledby="analysis-fleet-button">
-    <div id="analysis-fleet-panel" hidden={!props.expanded}>
-      <div className="start-fleet__controls" role="group" aria-label="Fleet analysis interval">
-        <button type="button" className="maneuver-section__collapse" aria-pressed={scope === 'window'} onClick={() => setScope('window')}>Window</button>
-        <button type="button" className="maneuver-section__collapse" aria-pressed={scope === 'pause'} onClick={() => setScope('pause')}>To pause</button>
+    <div id="analysis-fleet-panel" className="fleet-analysis__panel" hidden={!props.expanded}>
+      <div className="fleet-analysis__control-row">
+        <span className="fleet-analysis__control-label" aria-hidden="true">Interval</span>
+        <div className="fleet-analysis__controls" role="group" aria-label="Fleet analysis interval">
+          <button type="button" className="start-analysis-selector__button" aria-pressed={scope === 'window'} onClick={() => setScope('window')}>Window</button>
+          <button type="button" className="start-analysis-selector__button" aria-pressed={scope === 'pause'} onClick={() => setScope('pause')}>To pause</button>
+        </div>
       </div>
       <div className="wind-context__twd" ref={detailRef}>
         <div className="map-navigation-group wind-context__twd-stepper" role="group" aria-label="Adjust TWD">
@@ -128,27 +143,43 @@ export default function FleetAnalysisSection(props: {
         <p data-fleet-snapshot={props.playing ? 'frozen' : 'live'}>{shown.scope === 'pause' ? 'Snapshot to pause' : 'Snapshot of Window'}: {interval}</p>
         {props.playing && <p>Replay is playing. Showing the last paused snapshot; it refreshes at Pause.</p>}
         {shown.windUnavailable && <p>Wind reference unavailable for this interval; progress and delta are unavailable.</p>}
-        <p className="wind-context__note">Progress is accumulated along the wind axis; delta is relative to P, not race position. Partial marks observed-only values; — is unavailable.</p>
+        <p className="wind-context__note fleet-analysis__explain"><strong>Progress</strong> is signed displacement projected on the wind axis, accumulated by Upwind and Downwind (incl. Reach); it is not distance sailed, VMG speed or race position. <strong>Distance sailed</strong> and <strong>Avg SOG</strong> are separate. Delta vs P = Total − P Total. Partial = observed part only; — = unavailable.</p>
         <section className="fleet-insights" aria-label="Fleet insights"><h3>Insights</h3><ul>{shown.insights.map((insight) => <li key={insight.key}>{insight.text}</li>)}</ul></section>
-        <div className="start-fleet__controls" role="group" aria-label="Fleet chart">
-          {CHARTS.map(({ kind, label }) => <button key={kind} type="button" className="maneuver-section__collapse" aria-pressed={chart === kind} onClick={() => setChart(kind)}>{label}</button>)}
+        <div className="fleet-analysis__control-row">
+          <span className="fleet-analysis__control-label" aria-hidden="true">Chart</span>
+          <div className="fleet-analysis__controls" role="group" aria-label="Fleet chart">
+            {CHARTS.map(({ kind, label }) => <button key={kind} type="button" className="start-analysis-selector__button" aria-pressed={chart === kind} onClick={() => setChart(kind)}>{label}</button>)}
+          </div>
         </div>
         {chartModel && <FleetChart model={chartModel} />}
-        <table className="start-analysis-table fleet-analysis__table" aria-label="Fleet analysis" role="table"><thead role="rowgroup"><tr role="row">{['Boat', 'Upwind', 'Downwind incl Reach', 'Total', 'Delta vs P', 'Distance', 'Avg SOG'].map((name) => <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead><tbody role="rowgroup">
-          {shown.rows.map((row) => {
-            const { role, label, result, delta, load } = row
-            const roleName = role === 'primary' ? 'Primary' : role === 'comparison' ? 'Comparison' : 'Contextual Activity'
-            const deltaQuality = describeDelta(delta, load)
-            return <tr role="row" key={row.id} data-fleet-activity={row.id}><th scope="row" role="rowheader" data-label="Boat"><span className="start-fleet__identity"><span className="start-fleet__role" aria-label={roleName} style={{ color: ACTIVITY_COLORS[role] }}>{role === 'primary' ? 'P' : role === 'comparison' ? 'C' : '●'}</span> {role !== 'contextual' ? <span className="start-fleet__label" title={label}>{label}</span> : <button type="button" className="start-fleet__label" title={label} aria-label={label} aria-expanded={selectedId === row.id} onClick={() => setSelectedId(selectedId === row.id ? null : row.id)}>{label}</button>}</span></th>
-              {([['Upwind', result.upwindProgressMeters, formatSignedMeters], ['Downwind incl Reach', result.downwindProgressMeters, formatSignedMeters], ['Total', result.totalProgressMeters, formatSignedMeters]] as const).map(([name, reading, format]) => {
-                const quality = describeReading(reading, load)
-                return <td role="cell" key={name} data-label={name}>{cell(quality, reading.value === null ? '—' : format(reading.value), name)}</td>
+        <div className="fleet-analysis__matrices">
+          <table className="fleet-analysis__table fleet-analysis__table--progress" role="table">
+            <caption>Progress along the wind axis (m)</caption>
+            <thead role="rowgroup"><tr role="row">{PROGRESS_COLUMNS.map(({ name, unit, aria }) => <th key={name} scope="col" role="columnheader" aria-label={aria}>{name}{unit && <span className="fleet-analysis__unit"> ({unit})</span>}</th>)}</tr></thead>
+            <tbody role="rowgroup">
+              {shown.rows.map((row) => {
+                const { result, delta, load } = row
+                const deltaQuality = describeDelta(delta, load)
+                return <tr role="row" key={row.id} data-fleet-activity={row.id}><th scope="row" role="rowheader" data-label="Boat">{identityCell(row, true)}</th>
+                  {([['Upwind', result.upwindProgressMeters], ['Downwind incl Reach', result.downwindProgressMeters], ['Total', result.totalProgressMeters]] as const).map(([name, reading]) =>
+                    <td role="cell" key={name} data-label={name}>{cell(describeReading(reading, load), reading.value === null ? '—' : formatSignedNumber(reading.value), name)}</td>)}
+                  <td role="cell" data-label="Delta vs P">{deltaQuality.state === 'reference' ? <><span aria-hidden="true">P ref.</span><span className="fleet-analysis__sr-only">Reference</span></> : cell(deltaQuality as ReadingQuality, delta.status === 'comparable' ? formatSignedNumber(delta.meters) : '—', 'Delta vs P')}</td></tr>
               })}
-              <td role="cell" data-label="Delta vs P">{deltaQuality.state === 'reference' ? 'Reference' : cell(deltaQuality as ReadingQuality, delta.status === 'comparable' ? formatSignedMeters(delta.meters) : '—', 'Delta vs P')}</td>
-              <td role="cell" data-label="Distance">{cell(describeReading(result.distanceMeters, load), result.distanceMeters.value === null ? '—' : formatMeters(result.distanceMeters.value), 'Distance')}</td>
-              <td role="cell" data-label="Avg SOG">{cell(describeReading(result.avgSogKnots, load), result.avgSogKnots.value === null ? '—' : formatSog(result.avgSogKnots.value), 'Avg SOG')}</td></tr>
-          })}
-        </tbody></table>
+            </tbody>
+          </table>
+          <table className="fleet-analysis__table fleet-analysis__table--performance" role="table">
+            <caption>Sailing performance</caption>
+            <thead role="rowgroup"><tr role="row">{PERFORMANCE_COLUMNS.map(({ name, unit }) => <th key={name} scope="col" role="columnheader">{name}{unit && <span className="fleet-analysis__unit"> ({unit})</span>}</th>)}</tr></thead>
+            <tbody role="rowgroup">
+              {shown.rows.map((row) => {
+                const { result, load } = row
+                return <tr role="row" key={row.id} data-fleet-performance={row.id}><th scope="row" role="rowheader" data-label="Boat">{identityCell(row, false)}</th>
+                  <td role="cell" data-label="Distance sailed">{cell(describeReading(result.distanceMeters, load), result.distanceMeters.value === null ? '—' : formatRounded(result.distanceMeters.value), 'Distance sailed')}</td>
+                  <td role="cell" data-label="Avg SOG">{cell(describeReading(result.avgSogKnots, load), result.avgSogKnots.value === null ? '—' : formatSogNumber(result.avgSogKnots.value), 'Avg SOG')}</td></tr>
+              })}
+            </tbody>
+          </table>
+        </div>
         {notes.length > 0 && <details className="fleet-analysis__notes"><summary>Data notes ({notes.length})</summary><ul>{notes.map((note) => <li key={note}>{note}</li>)}</ul></details>}
         {selected && <ContextualActivityAffordance identity={formatActivityIdentity(selected.activity)} onCompare={() => { props.onCompare(selected.activity.id); setSelectedId(null) }} />}
       </>}

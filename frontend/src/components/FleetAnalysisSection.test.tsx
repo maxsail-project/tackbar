@@ -15,6 +15,7 @@ const start = Date.UTC(2031, 0, 1)
 const activity = (id: string, name: string): SessionActivity => ({ id, device_name: '', start_time: new Date(start).toISOString(), end_time: new Date(start + 300_000).toISOString(), sample_count: 301, sailor: { name, display_label: name }, boat: null })
 const samples = Array.from({ length: 301 }, (_, i) => ({ utc: new Date(start + i * 1000).toISOString(), lat: 40 + i / 100000, lon: 2, dist: i === 0 ? 0 : 1, sog: 4, cog: 0, hdg: null, heel: null, trim: null }))
 const tracks = new Map<string, ActivityTrack>(['a', 'b'].map((id) => [id, { activity_id: id, samples }]))
+const scopeButton = (container: HTMLElement, which: 'window' | 'pause') => container.querySelector(`[aria-label="Fleet analysis interval"] button:${which === 'window' ? 'first' : 'last'}-child`) as HTMLButtonElement
 const base = { expanded: true, activities: [activity('a', 'Same'), activity('b', 'Same'), activity('c', 'Zulu')], tracks, unavailable: new Map([['c', 'not-found' as const]]), primaryId: 'a', comparisonId: null, primaryStatus: 'ready' as const, comparisonStatus: 'idle' as const, window: { start, end: start + 240_000 }, availableRange: { start, end: start + 300_000 }, playbackTime: start + 120_000, playing: false, effectiveTwd: { degrees: 0, source: 'manual' as const }, twdReference: { status: 'unavailable' as const }, twdPresentation: { bearing: 0, displayDegrees: 0, automaticDegrees: null, manual: true }, onTwdStep: vi.fn(), onTwdReset: vi.fn(), onCompare: vi.fn() }
 
 describe('Fleet panel', () => {
@@ -25,28 +26,35 @@ describe('Fleet panel', () => {
     vi.mocked(engine.calculateFleetAnalysis).mockClear()
     await render({ expanded: false })
     expect(engine.calculateFleetAnalysis).not.toHaveBeenCalled()
-    await render({ playbackTime: start + 119_000 })
-    expect(container.textContent).toContain('Insufficient analysis time')
-    expect(engine.calculateFleetAnalysis).not.toHaveBeenCalled()
+    await render({ playbackTime: start + 10_000 })
+    expect(container.textContent).toContain('00:00:00–00:04:00 UTC')
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
     await render()
     expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
+    await render({ playbackTime: start + 119_000 })
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
+    await act(async () => scopeButton(container, 'pause').click())
+    expect(container.textContent).toContain('Insufficient analysis time')
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
+    await render()
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(6)
     expect([...container.querySelectorAll('[data-fleet-activity]')].map((row) => row.getAttribute('data-fleet-activity'))).toEqual(['a', 'b', 'c'])
     expect(container.textContent).toContain('Same #1')
     expect(container.textContent).toContain('Same #2')
     expect(container.textContent).toContain('Reference')
     expect(container.querySelector('[data-fleet-activity="c"]')?.textContent).toContain('—')
     await render({ primaryId: 'b' })
-    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(6)
     await render({ primaryId: 'b', playing: true, playbackTime: start + 200_000 })
     expect(container.textContent).toContain('Replay is playing')
     expect(container.querySelector('table')).not.toBeNull()
-    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(6)
     await render({ primaryId: 'b', playing: false, playbackTime: start + 120_000 })
-    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(3)
-    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
     expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(6)
+    await act(async () => scopeButton(container, 'window').click())
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(9)
     await render({ primaryId: 'b', playbackTime: start + 150_000 })
-    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(6)
+    expect(engine.calculateFleetAnalysis).toHaveBeenCalledTimes(9)
     await render({ availableRange: base.window })
     expect(container.textContent).toContain('Select an Analysis Window')
     expect(container.querySelector('table')).toBeNull()
@@ -61,15 +69,16 @@ describe('Fleet panel', () => {
     const missing = container.querySelector('[data-fleet-activity="c"]')!
     expect(missing.textContent).toContain('Loading')
     expect(container.textContent).toContain('Wind reference unavailable')
-    expect(container.querySelector('[data-fleet-activity="a"]')!.textContent).toContain('1.9 kt')
+    expect(container.querySelector('[data-fleet-performance="a"]')!.textContent).toContain('1.9')
     await act(async () => (missing.querySelector('button') as HTMLButtonElement).click())
     expect(base.onCompare).not.toHaveBeenCalled()
     await act(async () => (container.querySelector('.contextual-activity-affordance button') as HTMLButtonElement).click())
     expect(base.onCompare).toHaveBeenCalledWith('c')
-    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
+    await act(async () => scopeButton(container, 'pause').click())
     await act(async () => root.render(<FleetAnalysisSection {...base} expanded={false} />))
     await act(async () => root.render(<FleetAnalysisSection {...base} />))
-    expect(container.querySelector('[aria-label="Fleet analysis interval"] button:first-child')!.getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(container, 'pause').getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(container, 'window').getAttribute('aria-pressed')).toBe('false')
     await act(async () => root.unmount())
   })
 
@@ -106,8 +115,9 @@ describe('Fleet panel', () => {
 
   it('keeps one frozen paused snapshot during Play, shared by table, chart and Insights, with no calculation', async () => {
     const { container, root, render, text } = harness()
-    vi.mocked(engine.calculateFleetAnalysis).mockClear()
     await render()
+    await act(async () => scopeButton(container, 'pause').click())
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
     const frozen = text()
     expect(frozen).toContain('00:00:00–00:02:00 UTC')
     const before = container.querySelector('table')!.textContent
@@ -130,9 +140,8 @@ describe('Fleet panel', () => {
   })
 
   it('retains a Window snapshot during Play and never calculates while playing', async () => {
-    const { container, root, render, text } = harness()
+    const { root, render, text } = harness()
     await render()
-    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
     expect(text()).toContain('00:00:00–00:04:00 UTC')
     vi.mocked(engine.calculateFleetAnalysis).mockClear()
     await render({ playing: true, playbackTime: start + 10_000 })
@@ -150,6 +159,7 @@ describe('Fleet panel', () => {
       ['comparison', { comparisonId: 'b' }],
       ['track evidence', { tracks: new Map([...tracks, ['c', { activity_id: 'c', samples }]]) }],
       ['track samples', { tracks: new Map([['a', { activity_id: 'a', samples: [...samples] }], ['b', tracks.get('b')!]]) }],
+      ['display identity', { activities: [activity('a', 'Renamed'), activity('b', 'Same'), activity('c', 'Zulu')] }],
       ['population', { activities: [activity('a', 'Same'), activity('b', 'Same')] }],
       ['reference status', { primaryStatus: 'loading' as const }],
       ['Reset to full range', { window: { start, end: start + 300_000 } }],
@@ -172,9 +182,8 @@ describe('Fleet panel', () => {
     await render()
     await render({ playing: true })
     expect(container.querySelector('table')).not.toBeNull()
-    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:first-child') as HTMLButtonElement).click())
+    await act(async () => scopeButton(container, 'pause').click())
     expect(container.querySelector('table')).toBeNull()
-    await act(async () => (container.querySelector('[aria-label="Fleet analysis interval"] button:last-child') as HTMLButtonElement).click())
     await render({ playing: false, playbackTime: start + 60_000 })
     expect(container.textContent).toContain('Select at least 2 minutes')
     expect(container.querySelector('table')).toBeNull()
@@ -183,8 +192,9 @@ describe('Fleet panel', () => {
 
   it('handles a cursor at the window start, two boats only and duplicate identities', async () => {
     const { container, root, render } = harness()
-    vi.mocked(engine.calculateFleetAnalysis).mockClear()
     await render({ playbackTime: start, activities: [activity('b', 'Same'), activity('a', 'Same')], unavailable: new Map() })
+    await act(async () => scopeButton(container, 'pause').click())
+    vi.mocked(engine.calculateFleetAnalysis).mockClear()
     expect(container.textContent).toContain('Insufficient analysis time')
     expect(calls()).toBe(0)
     await render({ activities: [activity('b', 'Same'), activity('a', 'Same')], unavailable: new Map() })
@@ -238,16 +248,54 @@ describe('Fleet panel', () => {
     expect(container.querySelector('[data-fleet-chart]')!.textContent!.toLowerCase()).not.toContain('comparable')
     const a = container.querySelector('[data-fleet-activity="a"]')!
     expect(a.textContent).not.toContain('Partial')
-    expect(a.querySelector('.fleet-analysis__sr-only')).toBeNull()
+    expect(a.querySelector('td[data-label="Upwind"] .fleet-analysis__sr-only')).toBeNull()
     const b = container.querySelector('[data-fleet-activity="b"]')!
     expect(b.querySelector('td[data-label="Upwind"] .fleet-analysis__sr-only')!.textContent).toBe('Upwind: Partial: observed part of the interval only')
-    expect(container.querySelector('[data-fleet-activity="c"] td[data-label="Avg SOG"] .fleet-analysis__sr-only')!.textContent).toBe('Avg SOG: Track not available')
+    expect(container.querySelector('[data-fleet-performance="c"] td[data-label="Avg SOG"] .fleet-analysis__sr-only')!.textContent).toBe('Avg SOG: Track not available')
     expect(container.querySelector('details.fleet-analysis__notes summary')!.textContent).toContain('Data notes')
-    const table = container.querySelector('table')!
-    expect(table.getAttribute('role')).toBe('table')
-    expect([...table.querySelectorAll('thead th')].every((th) => th.getAttribute('scope') === 'col' && th.getAttribute('role') === 'columnheader')).toBe(true)
-    expect([...table.querySelectorAll('tbody th')].every((th) => th.getAttribute('scope') === 'row' && th.getAttribute('role') === 'rowheader')).toBe(true)
-    expect(table.querySelectorAll('tbody td[role="cell"]').length).toBe(18)
+    const tables = container.querySelectorAll('table')
+    expect(tables.length).toBe(2)
+    for (const [i, table] of [...tables].entries()) {
+      expect(table.getAttribute('role')).toBe('table')
+      expect(table.querySelector('caption')).not.toBeNull()
+      expect([...table.querySelectorAll('thead th')].every((th) => th.getAttribute('scope') === 'col' && th.getAttribute('role') === 'columnheader')).toBe(true)
+      expect([...table.querySelectorAll('tbody th')].every((th) => th.getAttribute('scope') === 'row' && th.getAttribute('role') === 'rowheader')).toBe(true)
+      expect(table.querySelectorAll('tbody td[role="cell"]').length).toBe(i === 0 ? 12 : 6)
+    }
+    await act(async () => root.unmount())
+  })
+
+  it('opens on Window, shows persistent selected state and groups Progress apart from Distance sailed', async () => {
+    const { container, root, render } = harness()
+    await render()
+    expect(scopeButton(container, 'window').getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(container, 'pause').getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('[aria-label="Fleet chart"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelectorAll('[aria-label="Fleet chart"] button[aria-pressed="true"]').length).toBe(1)
+    expect(container.querySelector('.fleet-analysis__controls button')!.classList.contains('start-analysis-selector__button')).toBe(true)
+    const [progress, performance] = [...container.querySelectorAll('table')]
+    expect([...progress.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Boat', 'Upwind (m)', 'Downwind incl. Reach (m)', 'Total (m)', 'Δ vs P (m)'])
+    expect(progress.querySelector('caption')!.textContent).toContain('Progress along the wind axis')
+    expect([...performance.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Boat', 'Distance sailed (m)', 'Avg SOG (kt)'])
+    expect(container.textContent).toContain('not distance sailed')
+    // Same boats, same P/C/contextual order in both matrices; Compare lives in the first matrix only.
+    const order = (table: Element) => [...table.querySelectorAll('tbody tr')].map((r) => r.querySelector('th')!.textContent)
+    expect(order(performance)).toEqual(order(progress))
+    expect(progress.querySelectorAll('button').length).toBe(2)
+    expect(performance.querySelectorAll('button').length).toBe(0)
+    await act(async () => root.unmount())
+  })
+
+  it('announces each chart row once and keeps the progress breakdown for assistive technology', async () => {
+    const { container, root, render } = harness()
+    await render()
+    const chart = container.querySelector('[data-fleet-chart]')!
+    expect(chart.querySelectorAll('[role="img"]').length).toBe(0)
+    expect([...chart.querySelectorAll('svg.fleet-chart__plot')].every((svg) => svg.getAttribute('aria-hidden') === 'true')).toBe(true)
+    const row = chart.querySelector('[data-fleet-chart-row="a"]')!
+    expect(row.querySelectorAll('.fleet-analysis__sr-only').length).toBe(1)
+    expect(row.querySelector('.fleet-analysis__sr-only')!.textContent).toMatch(/^Upwind .* · Downwind incl\. Reach /)
+    expect(row.querySelector('.fleet-chart__value')!.firstChild!.textContent).toMatch(/^Total /)
     await act(async () => root.unmount())
   })
 })
