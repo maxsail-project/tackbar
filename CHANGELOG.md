@@ -2,6 +2,52 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.39 Californian — Fleet Ordering
+
+### English
+
+This patch makes the selected pair immediately identifiable in Start Analysis.
+
+### Changed
+
+* In both P/C and Fleet views of the selected Start table, Primary is listed first and Comparison second when selected. Eligible contextual boats follow in the existing alphabetical identity order. Boat labels, deterministic duplicate suffixes for an unchanged eligible population, colors, metrics, eligibility and Compare interactions are unchanged.
+
+### Limitations
+
+Automated acceptance is authorized for this localized ordering change; no separate manual Viewer acceptance test is required or claimed.
+
+### Issues
+
+- [#304](https://github.com/maxsail-project/tackbar/issues/304) — [#304] Keep P/C first in Start Analysis fleet tables
+
+### Validation
+
+Independent implementation and coordinator review verified 134 focused tests, TypeScript typecheck, production build and diff checks. The [delivery Issue #304](https://github.com/maxsail-project/tackbar/issues/304) is the authoritative record of exact combined candidate full SonarQube CI and acceptance under Fast Track.
+
+---
+
+### Español
+
+Este parche facilita identificar de inmediato la pareja seleccionada en Start Analysis.
+
+### Cambiado
+
+* En ambas vistas, P/C y Fleet, de la tabla de la salida seleccionada, Primary aparece primero y Comparison segundo cuando está seleccionado. Los barcos de contexto elegibles siguen en el orden alfabético de identidad existente. No cambian las etiquetas de barco, los sufijos deterministas de identidades duplicadas cuando se mantiene la población elegible, los colores, las métricas, la elegibilidad ni las interacciones Compare.
+
+### Limitaciones
+
+Se ha autorizado la aceptación automatizada para este cambio localizado de ordenación; no se requiere ni se afirma una prueba manual adicional del Viewer.
+
+### Issues
+
+- [#304](https://github.com/maxsail-project/tackbar/issues/304) — [#304] Keep P/C first in Start Analysis fleet tables
+
+### Validación
+
+La implementación independiente y la revisión del coordinador verificaron 134 pruebas focalizadas, el typecheck de TypeScript, el build de producción y la comprobación del diff. El [Issue de entrega #304](https://github.com/maxsail-project/tackbar/issues/304) es el registro autorizado de la CI completa de SonarQube del candidato combinado exacto y de la aceptación bajo Fast Track.
+
+---
+
 ## v0.7.38 Californian — Starting Sequence
 
 ### English
