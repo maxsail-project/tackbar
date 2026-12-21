@@ -28,6 +28,11 @@ After the specific delta is approved and the preparation gate passes, write a co
 
 The product owner decides scope, authorizes work, and accepts the result. The development agent implements the approved increment and reports checks; independent review evaluates the diff and evidence. Follow [AGENTS.md](../../AGENTS.md#git-release-and-production-safety) for ordinary Git control and its [Issue-scoped continuous mode](../../AGENTS.md#issue-scoped-continuous-delivery-mode) only when explicitly authorized for that Issue. Specialist release and operations roles retain their existing authority. Keep implementation, testing, acceptance, publication, and deployment distinct. Report checks or access that could not be completed; technical capability alone does not grant permission.
 
+For [Fast Track](../../AGENTS.md#fast-track), record why the exact Low-impact Issue
+qualifies and obtain the single scope- and release-bound owner authorization.
+Use the [candidate procedure](release-preparation-workflow.md#13-fast-track-candidate)
+to prepare before promotion and reconcile both Issues after exact-SHA CI.
+
 ## 7. Begin with an evidence-based diagnosis
 
 At invocation, report the actual state, pending scope, decisions needing resolution, and one recommended next step. Do not automatically prepare an implementation prompt or execute changes. If the increment is already defined and approved, say so and identify the applicable delivery mode and any authorization or evidence still needed. Continue an established sequence without inventing a new debate.

@@ -17,6 +17,11 @@ in [AGENTS.md](../AGENTS.md), the recorded authorization must cover publication
 for the exact version prepared in the same chain. A maintainer can also
 authorize and start publication directly from GitHub Actions.
 
+With the distinct [Auto Publish authorization](../docs/workflows/release-preparation-workflow.md#auto-publish-authorization),
+GitHub coordinates the same workflow when the completed preparation and latest
+successful exact-SHA CI concur. The Publisher can inspect and report the run.
+Use manual dispatch only under the applicable explicit publication authority.
+
 This authority covers the standard workflow handoff. A separate deployment,
 retry, rollback, or production configuration change requires its own applicable
 authorization. Publication does not repeat product acceptance or require a
@@ -28,7 +33,9 @@ second confirmation after explicit authorization.
    [publication handoff](../docs/workflows/release-preparation-workflow.md#12-publication-handoff).
    Confirm the exact approved version and its completed preparation. Do not
    derive a missing version or repair a missing preparation record.
-2. Dispatch **Publish Release** on `main` with that version as its sole input.
+2. For Auto Publish, inspect the run triggered by the preparation closure or
+   the SonarQube completion. For manual publication, dispatch **Publish
+   Release** on `main` with that version as its sole input.
    When the session cannot dispatch it, point the maintainer to
    **GitHub → Actions → Publish Release → Run workflow**, select `main` and
    supply the version. Use the same entry point for browser publication.
@@ -45,7 +52,8 @@ The workflow checks:
 
 - one matching release-preparation Issue with `release-preparation` and
   `group:operations` as its sole group label, closed as `completed`;
-- the marked v1 JSON completion record, `READY_FOR_PUBLICATION`, and agreement
+- the marked JSON completion record (`v1` for ordinary preparation, `v2` for
+  Fast Track), `READY_FOR_PUBLICATION`, and agreement
   of version, release name, Issue title and the exact preparation commit;
 - the verified current `main` and dispatched SHA equal that preparation
   commit;
@@ -56,6 +64,19 @@ The workflow checks:
   Validation / Validación in both blocks, its internal separator retained,
   and its exact Release-body SHA-256 matching the preparation record;
 - absence of the requested tag and Release, including a draft for that tag.
+
+Auto Publish additionally checks the trusted, unedited authorization and
+preparation records, the exact approved Issue scope in both changelog
+languages, completion of every delivery Issue and agreement with the event's
+preparation Issue or latest SonarQube attempt. It rechecks current authority
+before the tag and Release writes. Ordinary manual dispatch starts with its
+separate explicit authority.
+
+For Fast Track, both triggers require the trusted pre-implementation approval,
+provisional candidate, schema v2 completion for the latest successful exact-SHA
+CI attempt, and scope-bound Auto Publish record. Manual dispatch provides a
+fallback for a missing wake-up after all four records and the repository checks
+pass. It cannot replace missing or revoked Fast Track evidence.
 
 After rechecking mutable evidence, it creates the immutable version tag at the
 prepared SHA, creates the Release with the complete prepared body and verifies

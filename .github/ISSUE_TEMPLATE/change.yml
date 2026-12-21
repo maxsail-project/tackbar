@@ -160,7 +160,7 @@ body:
     id: impact
     attributes:
       label: Impact
-      description: Provisional estimate of implementation risk and review depth. If it falls between two levels, select the higher one. The implementation prompt sets the final impact of each increment.
+      description: Provisional estimate of implementation risk and review depth. If it falls between two levels, select the higher one. The implementation prompt sets the final impact. Fast Track is a separate, explicitly authorized delivery mode for eligible Low-impact work.
       options:
         - Low
         - Medium

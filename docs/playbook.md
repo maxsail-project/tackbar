@@ -8,6 +8,11 @@ The product owner decides scope, unresolved product questions, authorization, an
 
 **Ordinary mode** is the default: the product owner controls normal development Git actions and acceptance unless expressly authorized otherwise. **Issue-scoped continuous mode** exists only under the authorization and conditions in [AGENTS.md](../AGENTS.md#issue-scoped-continuous-delivery-mode). Follow that source for eligibility, agent independence, model and effort selection, stops, branches, CI, closure, and release handling. The separate [Release Preparer](../agents/release-preparer.md), [Release Publisher](../agents/release-publisher.md), and [release workflow](workflows/release-preparation-workflow.md) retain their specialist roles. A tool's ability to perform an action is not authorization to do it.
 
+**Fast Track** is the Low-impact, explicitly authorized delivery mode that
+combines reviewed implementation and provisional release preparation in one
+promotion and exact-candidate CI run. Apply the [eligibility and authority](../AGENTS.md#fast-track)
+and [candidate procedure](workflows/release-preparation-workflow.md#13-fast-track-candidate).
+
 ## Execution efficiency
 
 Execution efficiency is the coordinator's responsibility. The coordinator selects the execution mechanism, model, and effort for each task in proportion to its complexity, risk, and cost, using deterministic tools when sufficient. Bound delegation with an objective, constraints, expected evidence, and stop conditions; set the subagent model and effort when supported, following the selection rule in [AGENTS.md](../AGENTS.md#issue-scoped-continuous-delivery-mode). Avoid redundant context, validation, delegation, and active reasoning during external waits; reuse applicable verified evidence. Minimize unnecessary human intervention, while consulting the owner on material uncertainty or missing authorization. Efficiency never compromises correctness, independence, traceability, or mandatory validation.

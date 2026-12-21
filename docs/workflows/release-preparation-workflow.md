@@ -12,6 +12,9 @@ Release preparation is a documentation, traceability, validation and
 publication-preparation activity. It is not a feature-development phase;
 completed work enters it under the accepted delivery boundary in section 3.
 
+The [Fast Track candidate procedure](#13-fast-track-candidate) explicitly
+authorizes provisional preparation before that boundary for one eligible Issue.
+
 ## 1. Role and procedure order
 
 [`agents/release-preparer.md`](../../agents/release-preparer.md) defines the
@@ -70,9 +73,11 @@ Use this deterministic order:
 
 15. Perform the final release-preparation consistency review in section 10.
 
-16. If the final preparation review passes, record the completed preparation
-    result and the marked JSON record in one release-preparation Issue completion
-    comment, then close the Issue as `completed` (section 7).
+16. If the final preparation review passes, record the distinct
+    [Auto Publish authorization](#auto-publish-authorization) first when the
+    owner has opted in. Record the completed preparation result and marked
+    JSON record in one release-preparation Issue completion comment, then
+    close the Issue as `completed` (section 7).
 
 17. Verify that:
 
@@ -81,8 +86,9 @@ Use this deterministic order:
     - the release-preparation Issue carries `release-preparation` and
       `group:operations` as its only `group:*` label;
     - remote `main` still contains the exact preparation commit;
-    - the requested tag does not exist;
-    - the corresponding GitHub Release does not exist.
+    - the requested tag and Release were absent before closing. If Auto
+      Publish ran before read-back, verify the exact artifacts in the
+      **Publish Release** run. Escalate partial or unexplained artifacts.
 
 18. Report `READY_FOR_PUBLICATION` when the publication readiness gate in
     section 11 is met. Publication follows section 12.
@@ -587,6 +593,11 @@ Use this contract for future preparations. Historical preparation Issues do
 not require backfill. When a preparation is blocked, leave its Issue open
 unless another explicit repository rule requires otherwise.
 
+For Auto Publish, the trusted maintainer account must post the completion record
+after the authorization comment and before closing the preparation Issue. Use
+the manual fallback under separate explicit publication authority if the
+completion comment required an edit.
+
 ## 8. Prepare publication metadata
 
 Prepare the following; publication itself follows section 12:
@@ -764,13 +775,13 @@ The release reaches `READY_FOR_PUBLICATION` when all of the following are true:
 - the final release-preparation consistency review has passed;
 - the release-preparation Issue is closed as `completed` and contains one
   verified v1 completion record;
-- the proposed release tag does not exist and has not been created or
-  published;
-- the GitHub Release does not exist and has not been created or published;
-- production deployment has not occurred, including as part of preparation.
+- the proposed release tag and GitHub Release are absent before closing the
+  preparation Issue;
+- preparation has taken no production action.
 
 The Release Preparer then reports `Status: READY_FOR_PUBLICATION` with the
-completion report defined in the role file.
+completion report defined in the role file. When Auto Publish has already
+acted on the closure, report the verified publication evidence separately.
 
 There is no additional functional approval gate between successful release
 preparation and publication.
@@ -780,8 +791,9 @@ follow-up documentation commit is required to reach or preserve this state.
 
 ## 12. Publication handoff
 
-The maintainer authorizes publication for one exact prepared version. After
-`READY_FOR_PUBLICATION`, invoke the
+The maintainer authorizes publication for one exact prepared version. With
+Auto Publish, GitHub can initiate the handoff once preparation and CI are
+complete. For manual publication after `READY_FOR_PUBLICATION`, invoke the
 [Release Publisher](../../agents/release-publisher.md), for example
 `Publish v0.7.38`, or dispatch **Publish Release** directly from GitHub
 Actions on `main` with that same version. A recorded publication authorization
@@ -803,3 +815,184 @@ Publication authorizes the standard handoff. An operator retry or separate
 deployment follows the [production runbook](../production-runbook.md#manual-retry-and-operator-fallback)
 with applicable separate authorization. GitHub Actions does not commit
 deployment status back to the repository.
+
+### Auto Publish authorization
+
+The product owner explicitly approves Auto Publish for one initiating delivery
+Issue, the full included Issue scope, the release identity and the standard
+deployment handoff. The owner can post the record or expressly authorize the
+coordinator to post it in the coordinating session. GitHub authenticates only
+the account that posts it. The trust policy for automatic publication is scoped
+to `maxsail-project/tackbar` and trusts GitHub user ID `220015775`
+(`maxsail-project`). Changing that policy requires a reviewed repository change.
+Labels, Issue closure and ordinary comments only provide context.
+
+After the final review of the preparation commit on remote `main`, record the
+approval as a comment on the initiating delivery Issue. Use exactly one
+`<!-- tackbar-auto-publish -->` marker on its own line immediately before a
+fenced JSON object. There must be exactly one trusted marked authorization
+across the included delivery Issues. Each listed Issue must already be closed
+as `completed`. The two `### Issues` lists in the prepared bilingual entry must
+use the canonical Issue link syntax in section 5 and enumerate that same scope.
+The `scope_issues` array is sorted numerically. Copy the version, release name,
+prepared commit SHA and Release-body digest from the completed preparation data.
+`delivery_issue` is the number of the Issue where this comment is posted, and
+`preparation_issue` is the separate release-preparation Issue number.
+
+````markdown
+<!-- tackbar-auto-publish -->
+```json
+{
+  "schema_version": 1,
+  "action": "publish-release-and-dispatch-deploy",
+  "status": "APPROVED",
+  "version": "v0.7.99",
+  "release_name": "Californian — Example subtitle",
+  "prepared_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "body_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "delivery_issue": 456,
+  "preparation_issue": 500,
+  "scope_issues": [297, 456]
+}
+```
+````
+
+Post the trusted v1 preparation completion comment after the authorization
+comment, then close the preparation Issue as `completed`. GitHub timestamps
+and comment IDs establish the order, including records posted in the same
+second. A previously completed preparation record cannot acquire automatic
+publication authority retroactively. A read-only GitHub GraphQL query verifies
+that each trusted record's comment has no edit timestamp and still matches the
+REST Issue evidence, including for changes within the creation second.
+
+To revoke automatic authority before publication, the trusted maintainer can
+post a second marked comment with the exact candidate fields and
+`"status": "REVOKED"`, keeping the original approval for audit. Missing
+approvals, edited comments as indicated by GitHub, ambiguous records and
+revocation all block automatic mutation when rechecked. If an immutable artifact
+already exists, inspect the run and artifacts under the production runbook.
+An independent manual publication decision requires separate explicit
+authority and follows the existing manual checks.
+
+Two native events wake the read-only resolver on the trusted default-branch
+snapshot. A successful SonarQube push run on exact current `main` can arrive
+after the completed preparation, or a preparation closure can arrive after green
+CI. The resolver matches the triggering preparation Issue or CI attempt to
+current GitHub records and resolves the candidate from its tracked changelog.
+The event alone confers no authority. The built-in `GITHUB_TOKEN` suppresses
+Issue events from workflow-owned writes, so this procedure uses Issue records
+and closure by the owner or the authorized connected account. If a wake-up is
+unavailable, use the authorized manual action after all publication gates pass.
+[GitHub workflow event rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+
+The resolver reads only. Both entry paths use the same serialized publisher
+and deployment handoff. Auto Publish rechecks the exact scope, records, body,
+latest CI and current main before tag creation and rechecks mutable evidence
+before Release creation. A matching existing publication produces no second
+handoff. Partial or inconsistent artifacts require operator review.
+
+## 13. Fast Track candidate
+
+Follow [Fast Track eligibility and authority](../../AGENTS.md#fast-track).
+Fast Track has one approved Low-impact delivery Issue with release-facing
+documentation to prepare. The owner approves the exact scope, next patch
+version and subtitle, delivery mode and release-to-production handoff together.
+Record that authority through the trusted account on the delivery Issue before
+implementation. The exact Issue body is bound by digest. Record the eligibility
+rationale and applicable review and checks in the human-readable Issue evidence.
+An amendment that changes the Issue body requires re-evaluation before delivery.
+
+1. Read the latest published Release and resolve its tag to a commit on
+   `main`. Check the expected next patch tag and Release are absent. Review the
+   range since that tag and the exact approved Issue delta.
+   The unchanged base can carry reviewed engineering commits with no release-facing
+   impact, including #301's workflow prerequisite during its separately authorized
+   pilot. Exclude these from the single delivery Issue's changelog scope and from
+   claimed acceptance. Stop if unrelated product work would ride the release.
+2. Save the exact retrieved Issue body's UTF-8 bytes to a temporary file. From
+   the repository root, send those bytes to the command's standard input. Post its marked Markdown
+   through the authorized connected account on the open delivery Issue and retain
+   its numeric comment ID.
+
+   ```sh
+   python3 scripts/release_publication.py fast-track-approval VERSION "RELEASE NAME" DELIVERY_ISSUE < ISSUE_BODY_FILE
+   ```
+
+3. Perform independent implementation, focused validation and coordinator review.
+   Stage exact paths and commit the reviewed implementation and relevant governing
+   documentation locally on the verified remote main SHA. Invoke the Release
+   Preparer for the exact release and create or reuse one open preparation Issue
+   using section 7's title and labels. Leave the delivery Issue open. Prepare a
+   second local commit containing only the provisional bilingual `CHANGELOG.md`
+   entry for this one Issue. Preserve historical entries. In both validation
+   sections describe the completed focused checks and cite the delivery Issue
+   as the durable source of exact candidate full CI evidence. Leave CI outcome
+   and test counts to the later reconciliation. After candidate approval, no
+   changelog follow-up is necessary to add results or publication status.
+4. Validate the candidate and emit its provisional comment. Post it on the open
+   preparation Issue through the trusted account, verify the read-back and save
+   its numeric comment ID. Recheck both Issues, the approval, absence of the
+   planned artifacts and the remote base. A conflicting or revoked approval,
+   missing evidence or moved base blocks promotion.
+
+   ```text
+   python3 scripts/release_publication.py fast-track-candidate VERSION "RELEASE NAME" DELIVERY_ISSUE APPROVAL_COMMENT BASE_SHA IMPLEMENTATION_SHA PREPARED_SHA
+   ```
+
+5. Promote the reviewed preparation SHA to `main` once from the verified base,
+   advancing both commits together. Use a non-forced branch update with the
+   expected base SHA where supported. Verify the SHA after the write. Never
+   promote the implementation commit on its own. If an update is interrupted or
+   the acknowledgment is uncertain, read remote main, candidate and CI history
+   before any action. Continue on the same candidate if it already landed.
+6. Wait for the latest SonarQube `push` run on exact current `main` and the
+   candidate SHA. Check complete regression, Quality Gate and applicable build
+   evidence. Keep both Issues open while CI is absent, pending or failed. Re-read
+   approval, candidate comments, artifacts and current main before finalization.
+   Prepare a UTF-8 JSON object with `candidate_markdown` set to the exact candidate
+   comment and `evidence` set to an object containing `main_sha` and a `workflow_runs`
+   array of raw SonarQube run objects. Discover push run IDs for the exact SHA with the
+   connector, then fetch each SonarQube run from
+   `https://api.github.com/repos/maxsail-project/tackbar/actions/runs/RUN_ID`.
+   The normalized connector rows omit branch, event, SHA and attempt, which the
+   verifier requires. Include each matching run's latest attempt as returned by
+   GitHub. Send the JSON object to the command's standard input. The command prints
+   two complete marked Markdown comments encoded as JSON values.
+
+   ```sh
+   python3 scripts/release_publication.py fast-track-records CANDIDATE_COMMENT PREPARATION_ISSUE < FAST_TRACK_INPUT_JSON
+   ```
+
+7. Record the reviewed commits, focused checks, exact CI run and acceptance
+   evidence on the delivery Issue and close it as `completed`. Post the
+   `authorization_comment` value on that delivery Issue, then the
+   `completion_comment` value on the preparation Issue, then close preparation
+   as `completed` through the trusted connected account. The completion record
+   extends v1 as schema v2 with `candidate_comment`, `ci_run_id` and
+   `ci_run_attempt`. The usual Auto Publish record remains schema v1 and
+   binds the exact single-Issue scope and candidate. The coordinator uses the
+   existing approval for these steps. The commands only read local data and
+   generate records. The coordinator uses the normal GitHub connection for Issue
+   and ref operations and requires no workflow dispatch or new API token.
+8. Check the publication run triggered by preparation closure and the resulting
+   deployment. The publisher independently fetches current GitHub evidence,
+   verifies original approval, candidate, commit chain, latest published
+   ancestor, exact CI and completion for both automatic and manual entry. A
+   second trusted approval marker with status `REVOKED`, an edited original,
+   mismatched scope, or missing evidence blocks both. Use the same manual
+   Publish Release entry point only when the automatic wake-up is unavailable
+   and all finalized Fast Track gates pass. Follow the production runbook for
+   partial immutable operations and deployment-only recovery.
+
+For an interrupted finalization, re-read the existing comments and states and
+resume at the first missing operation only if all current evidence still
+matches. Do not duplicate or edit a marked record. An interruption following
+the authorized promotion does not require another push. A failed candidate on
+`main` can receive one reviewed focused correction under the same authorization.
+Keep the first provisional comment and its failed CI as evidence. Advance from
+the failed prepared SHA with the correction commit and a separate preparation
+commit that preserves or replaces only the provisional entry. The preparation
+commit may be empty when its exact bytes still apply. Post a second provisional
+comment for the new SHA before the recovery promotion, then require green full
+CI on that new SHA. Stop for another failure, a conflicting record or a change
+of scope. Never revert history or silently authorize a different candidate.
