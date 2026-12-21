@@ -77,6 +77,8 @@ commit subject (`type(scope): description`, with `Ref: #N`).
   Cross, Dist and Line readings across visible Activities (#250, #284.3). During explicit
   Start context, optional Analysis Window Fleet SOG curves form another bounded presentation
   exception (#284.6).
+  The paused Fleet Analysis panel is a further bounded exception for accumulated
+  wind-axis progress, delta, distance and average speed across visible Activities (#307.2).
 - An Activity is one possibly partial received track, requires a Sailor, and may reference
   a Boat. A Sailor may have multiple Activities in one Session. Do not automatically merge
   or split Activities, infer Boat identity from source metadata, or invent domain

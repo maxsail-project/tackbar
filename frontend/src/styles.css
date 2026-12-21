@@ -4093,6 +4093,17 @@ input:focus-visible {
 .start-analysis-detail-disclosure > button { min-height: 44px; }
 .start-fleet { margin-top: 12px; min-width: 0; }
 .start-fleet__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
+.fleet-analysis__table { width: 100%; table-layout: fixed; font-size: 0.72rem; }
+.fleet-analysis__table th, .fleet-analysis__table td { padding: 8px 3px; overflow-wrap: anywhere; }
+.fleet-analysis__table small { display: block; }
+@media (max-width: 600px) {
+  .fleet-analysis__table, .fleet-analysis__table tbody, .fleet-analysis__table tr { display: block; width: 100%; }
+  .fleet-analysis__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fleet-analysis__table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid currentColor; }
+  .fleet-analysis__table th, .fleet-analysis__table td { display: block; min-width: 0; text-align: left; }
+  .fleet-analysis__table th { grid-column: 1 / -1; }
+  .fleet-analysis__table td::before { content: attr(data-label) ': '; font-weight: 600; }
+}
 .start-fleet__boat-column { width: 30%; }
 .start-fleet__table th,
 .start-fleet__table td { padding: 8px 3px; white-space: normal; overflow-wrap: anywhere; }
