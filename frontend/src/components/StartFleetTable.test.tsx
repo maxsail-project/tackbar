@@ -27,7 +27,7 @@ describe('bounded Start fleet (#250)', () => {
   it('includes speed-only contextual Activities without line or TWD, retaining unavailable P/C', async () => {
     const speedOnly = { ...context, lines: [], tracks: new Map([['n', { activity_id: 'n', samples: primary }]]) }
     const fleet = deriveStartFleetRows(rows[0], speedOnly)
-    expect(fleet.map(({ activity }) => activity.id)).toEqual(['n', 'c', 'p'])
+    expect(fleet.map(({ activity }) => activity.id)).toEqual(['p', 'c', 'n'])
     expect(fleet.find(({ activity }) => activity.id === 'n')!.metrics).toEqual(UNAVAILABLE_START_METRICS)
     expect(fleet.find(({ activity }) => activity.id === 'n')!.speed).toEqual({ sogGunKnots: 5, deltaSog15sKnots: 1.5 })
     expect(fleet.filter(({ activity }) => activity.id === 'p' || activity.id === 'c').every(({ speed }) => speed.sogGunKnots === null)).toBe(true)
@@ -70,16 +70,16 @@ describe('bounded Start fleet (#250)', () => {
     await act(async () => root.unmount())
   })
 
-  it('matches P/C values, omits unavailable neutral Activities and orders by identity labels', () => {
+  it('preserves selected metrics and excludes unavailable contextual Activities', () => {
     const fleet = deriveStartFleetRows(rows[0], context)
-    expect(fleet.map((row) => row.activity.id)).toEqual(['n', 'c', 'p'])
+    expect(fleet.map((row) => row.activity.id)).toEqual(['p', 'c', 'n'])
     expect(fleet.find((row) => row.activity.id === 'p')!.metrics).toEqual(rows[0].primary)
     expect(fleet.find((row) => row.activity.id === 'c')!.metrics).toEqual(rows[0].comparison)
     const noLine = deriveStartFleetRows(rows[0], { ...context, lines: [] })
-    expect(noLine.map((row) => row.activity.id)).toEqual(['n', 'c', 'p'])
+    expect(noLine.map((row) => row.activity.id)).toEqual(['p', 'c', 'n'])
     expect(noLine.every((row) => JSON.stringify(row.metrics) === JSON.stringify(UNAVAILABLE_START_METRICS))).toBe(true)
     expect(noLine.every((row) => row.speed.sogGunKnots === 5)).toBe(true)
-    expect(deriveStartFleetRows(rows[0], { ...context, tracks: new Map() }).map((row) => row.activity.id)).toEqual(['c', 'p'])
+    expect(deriveStartFleetRows(rows[0], { ...context, tracks: new Map() }).map((row) => row.activity.id)).toEqual(['p', 'c'])
     const noCross = deriveStartFleetRows(rows[0], { ...context, tracks: new Map([
       ['n', { activity_id: 'n', samples: startFixtureSamples([[0, 5, 100], [1, 4, 100]]) }],
     ]) }).find(({ activity }) => activity.id === 'n')!
@@ -91,10 +91,13 @@ describe('bounded Start fleet (#250)', () => {
   it('numbers duplicated listed identities by Activity start then ID, ignoring omitted rows', () => {
     const duplicates = ['z', 'b', 'a', 'omitted'].map((id) => activity(id, 'Same'))
     duplicates[0].start_time = new Date(time - 60_000).toISOString()
-    const fleet = deriveStartFleetRows(rows[0], { ...context, activities: duplicates, tracks: new Map(
+    const duplicateContext = { ...context, activities: duplicates, tracks: new Map(
       duplicates.filter(({ id }) => id !== 'omitted').map(({ id }) => [id, { activity_id: id, samples: primary }]),
-    ) })
+    ) }
+    const fleet = deriveStartFleetRows(rows[0], duplicateContext)
     expect(fleet.map(({ activity, label }) => [activity.id, label])).toEqual([['z', 'Same #1'], ['a', 'Same #2'], ['b', 'Same #3']])
+    const reordered = deriveStartFleetRows(rows[0], { ...duplicateContext, primaryId: 'b', comparisonId: 'z' })
+    expect(reordered.map(({ activity, label }) => [activity.id, label])).toEqual([['b', 'Same #3'], ['z', 'Same #1'], ['a', 'Same #2']])
     const unique = deriveStartFleetRows(rows[0], { ...context, activities: duplicates, tracks: new Map([['a', { activity_id: 'a', samples: primary }]]) })
     expect(unique.map(({ label }) => label)).toEqual(['Same'])
   })
@@ -119,6 +122,36 @@ describe('bounded Start fleet (#250)', () => {
     expect(withFleet.querySelector('.start-fleet__controls button:last-child')!.textContent).toBe('Fleet (3)')
     expect(withFleet.querySelectorAll('.start-fleet tbody tr')).toHaveLength(2)
     expect(renderToStaticMarkup(<StartAnalysisSection rows={rows} analysisWindow={{ start: time + 1, end: time + 2 }} onSelect={vi.fn()} fleet={context} />)).not.toContain('Fleet (')
+  })
+
+  it('keeps the selected roles first in both scopes and the contextual rows alphabetical', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const fleetContext = {
+      ...context,
+      activities: [activity('a', 'Bravo'), ...activities],
+      tracks: new Map([...context.tracks, ['a', { activity_id: 'a', samples: primary }]]),
+    }
+    const render = (primaryId: string, comparisonId: string | null) => act(async () => root.render(
+      <StartFleetTable {...fleetContext} primaryId={primaryId} comparisonId={comparisonId} start={rows[0]} />,
+    ))
+    const visibleIds = () => [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((row) => row.dataset.startFleetActivity)
+    const selectScope = (scope: 'first' | 'last') => act(async () => container.querySelector<HTMLButtonElement>(`.start-fleet__controls button:${scope}-child`)!.click())
+    try {
+      await render('p', 'c')
+      expect(visibleIds()).toEqual(['p', 'c'])
+      await selectScope('last')
+      expect(visibleIds()).toEqual(['p', 'c', 'n', 'a'])
+      await render('c', 'p')
+      expect(visibleIds()).toEqual(['c', 'p', 'n', 'a'])
+      await render('p', null)
+      expect(visibleIds()).toEqual(['p', 'n', 'c', 'a'])
+      await selectScope('first')
+      expect(visibleIds()).toEqual(['p'])
+    } finally {
+      await act(async () => root.unmount())
+    }
   })
 
   it('uses a selection prompt, full accessible labels and explicit Compare after row activation', async () => {

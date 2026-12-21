@@ -38,12 +38,18 @@ export function deriveStartFleetRows(start: Pick<StartAnalysisRow, 'label' | 'ti
   const counts = new Map<string, number>()
   const indices = new Map<string, number>()
   for (const { label } of rows) counts.set(label, (counts.get(label) ?? 0) + 1)
-  return rows.map((row) => {
+  const labeledRows = rows.map((row) => {
     if (counts.get(row.label) === 1) return row
     const index = (indices.get(row.label) ?? 0) + 1
     indices.set(row.label, index)
     return { ...row, label: `${row.label} #${index}` }
   })
+  const roleOrder = (activityId: string) => {
+    if (activityId === context.primaryId) return 0
+    return activityId === context.comparisonId ? 1 : 2
+  }
+  // Stable sorting keeps the fleet's alphabetical order and the suffixes assigned above.
+  return labeledRows.sort((a, b) => roleOrder(a.activity.id) - roleOrder(b.activity.id))
 }
 
 function speedCells(speed: StartSpeedMetrics) {
