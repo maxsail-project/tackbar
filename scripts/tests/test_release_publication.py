@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -1005,7 +1006,7 @@ class LocalFastTrackCandidateTests(unittest.TestCase):
 
     def git(self, command, *args):
         if command == "show":
-            return self.parents[args[-1]] + "\n"
+            return self.parents[args[-2]] + "\n"
         if command == "diff":
             return "\0".join((*self.paths, ""))
         raise AssertionError(f"Unexpected git command {command}.")
@@ -1043,6 +1044,105 @@ class LocalFastTrackCandidateTests(unittest.TestCase):
         self.changelogs[PREPARED] = DELIVERY_CHANGELOG
         with self.assertRaisesRegex(release.Blocked, "single delivery Issue"):
             self.check(replace(TRACK_CANDIDATE, delivery_issue=999))
+
+
+class GitChangelogReadTests(unittest.TestCase):
+    def test_reads_exact_utf8_from_tracked_blob(self):
+        with tempfile.TemporaryDirectory() as directory:
+            git = ["git", "-C", directory, "-c", "user.name=Tests", "-c", "user.email=test@example.com"]
+            subprocess.run([*git, "init", "--quiet", "--object-format=sha1"], check=True, capture_output=True)
+            with patch.dict(os.environ, {"GIT_DIR": str(Path(directory) / ".git")}):
+                for content in ("Línea\r\n\n".encode("utf-8"), b"no final newline", b"\xff"):
+                    with self.subTest(content=content):
+                        blob = subprocess.run(
+                            [*git, "hash-object", "-w", "--stdin"], input=content, check=True, capture_output=True
+                        ).stdout.strip()
+                        tree = subprocess.run(
+                            [*git, "mktree"], input=b"100644 blob " + blob + b"\tCHANGELOG.md\n",
+                            check=True, capture_output=True,
+                        ).stdout.decode("ascii").strip()
+                        commit = subprocess.run(
+                            [*git, "commit-tree", tree, "-m", "Test fixture"], check=True, capture_output=True
+                        ).stdout.decode("ascii").strip()
+                        if content == b"\xff":
+                            with self.assertRaisesRegex(release.Blocked, "Cannot read UTF-8"):
+                                release.read_changelog(commit)
+                        else:
+                            self.assertEqual(release.read_changelog(commit).encode("utf-8"), content)
+                with self.assertRaisesRegex(release.Blocked, "complete CHANGELOG.md blob"):
+                    release.read_changelog("0" * 40)
+
+    def test_rejects_an_invalid_object_id_before_git(self):
+        with patch.object(release.subprocess, "run") as git:
+            with self.assertRaisesRegex(release.Blocked, "complete lowercase commit SHA"):
+                release.read_changelog("HEAD")
+            git.assert_not_called()
+
+    def test_rejects_wrong_object_type_and_invalid_batch_framing(self):
+        for reply in (
+            b"a" * 40 + b" tree 3\nabc\n",
+            b"a" * 40 + b" blob 4\nabc\n",
+            b"a" * 40 + b" blob 3\nabc",
+            b"a" * 40 + b" blob 3\nabc\nextra",
+        ):
+            with (
+                self.subTest(reply=reply),
+                patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, reply)),
+                self.assertRaisesRegex(release.Blocked, "complete CHANGELOG.md blob"),
+            ):
+                release.read_changelog(PREPARED)
+
+
+class FastTrackInputTests(unittest.TestCase):
+    def run_cli(self, command, arguments, data):
+        with (
+            patch.object(release.sys, "argv", ["release_publication.py", command, *arguments]),
+            patch.object(release.sys, "stdin", io.TextIOWrapper(io.BytesIO(data))),
+            patch.object(release.sys, "stdout", new_callable=io.StringIO) as stdout,
+            patch.object(release, "github_from_environment") as github,
+        ):
+            result = release.main()
+            github.assert_not_called()
+            return result, stdout.getvalue()
+
+    def test_approval_preserves_exact_utf8_body_from_stdin(self):
+        body = "Aprobación revisada\r\n\r\nCriterio.\r\n"
+        result, output = self.run_cli("fast-track-approval", [VERSION, NAME, str(DELIVERY_ISSUE)], body.encode("utf-8"))
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            release.marked_json(output, release.FAST_TRACK_APPROVAL),
+            release.fast_track_approval(DELIVERY_ISSUE, VERSION, NAME, body),
+        )
+
+    def test_approval_rejects_missing_or_non_utf8_stdin(self):
+        for body, reason in ((b"", "Missing delivery Issue body"), (b"\xff", "Cannot read UTF-8")):
+            with self.subTest(body=body):
+                result, output = self.run_cli("fast-track-approval", [VERSION, NAME, str(DELIVERY_ISSUE)], body)
+                self.assertEqual(result, 1)
+                self.assertIn(reason, output)
+
+    def test_record_command_reads_one_json_object_from_stdin(self):
+        evidence = {"main_sha": PREPARED, "workflow_runs": [track_run()]}
+        payload = {
+            "candidate_markdown": release.format_record(release.FAST_TRACK_CANDIDATE, asdict(TRACK_CANDIDATE)),
+            "evidence": evidence,
+        }
+        with patch.object(release, "check_local_candidate") as check:
+            result, output = self.run_cli(
+                "fast-track-records", ["12", str(PREPARATION_ISSUE)], json.dumps(payload).encode("utf-8")
+            )
+        self.assertEqual(result, 0)
+        check.assert_called_once_with(TRACK_CANDIDATE)
+        self.assertEqual(json.loads(output), release.fast_track_records(TRACK_CANDIDATE, 12, PREPARATION_ISSUE, evidence))
+
+    def test_records_rejects_missing_or_malformed_envelope_before_candidate_check(self):
+        for data in (b"", b"{", b"[]", b"{}", b'{"candidate_markdown": 123, "evidence": {}}',
+                     b'{"candidate_markdown": "example", "evidence": {}, "evidence": {}}'):
+            with self.subTest(data=data), patch.object(release, "check_local_candidate") as check:
+                result, output = self.run_cli("fast-track-records", ["12", str(PREPARATION_ISSUE)], data)
+                self.assertEqual(result, 1)
+                self.assertIn("BLOCKED", output)
+                check.assert_not_called()
 
 
 if __name__ == "__main__":

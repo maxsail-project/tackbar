@@ -309,14 +309,20 @@ def body_digest(body):
 
 def read_changelog(sha):
     """Load exact tracked UTF-8 bytes from the verified checkout commit."""
-    sha_ok(sha)
+    object_name = f"{sha_ok(sha)}^{{commit}}:CHANGELOG.md\n".encode("ascii")
     try:
         result = subprocess.run(
-            ["git", "show", f"{sha}:CHANGELOG.md"], check=True, capture_output=True
+            ["git", "--no-replace-objects", "cat-file", "--batch"],
+            input=object_name, check=True, capture_output=True,
         )
-        return result.stdout.decode("utf-8")
+        header, _, payload = result.stdout.partition(b"\n")
+        # A batch response has one object header, the exact blob bytes and a framing LF.
+        blob = re.fullmatch(rb"[0-9a-f]{40} blob ([0-9]{1,20})", header)
+        if blob and len(payload) == int(blob[1]) + 1 and payload.endswith(b"\n"):
+            return payload[:-1].decode("utf-8")
     except (OSError, UnicodeError, subprocess.CalledProcessError):
         raise Blocked("Cannot read UTF-8 CHANGELOG.md at the prepared commit.") from None
+    raise Blocked("Git did not return a complete CHANGELOG.md blob at the prepared commit.")
 
 
 def preparation_issue(api, version):
@@ -574,11 +580,15 @@ def changelog_entries(changelog):
 
 
 def check_local_candidate(candidate, *, retry=None):
-    prepared, implementation, base = candidate.prepared_sha, candidate.implementation_sha, candidate.base_sha
+    prepared = sha_ok(candidate.prepared_sha)
+    implementation = sha_ok(candidate.implementation_sha)
+    base = sha_ok(candidate.base_sha)
     for commit, parent in ((prepared, implementation), (implementation, base)):
-        if git_output("show", "-s", "--format=%P", commit).split() != [parent]:
+        if git_output("show", "-s", "--format=%P", "--end-of-options", commit, "--").split() != [parent]:
             raise Blocked("Fast Track requires two consecutive single-parent commits on its exact base.")
-    changed = git_output("diff", "--name-only", "--no-renames", "-z", implementation, prepared).split("\0")[:-1]
+    changed = git_output(
+        "diff", "--name-only", "--no-renames", "-z", "--end-of-options", implementation, prepared, "--"
+    ).split("\0")[:-1]
     original = read_changelog(base)
     if original != read_changelog(implementation) or any(path != "CHANGELOG.md" for path in changed):
         raise Blocked("Only the preparation commit may change CHANGELOG.md, and it may change only that file.")
@@ -625,7 +635,7 @@ def require_published_boundary(api, candidate, previous_version):
         raise Blocked("Fast Track candidate does not follow the latest published release.")
     tag_ref = quote(f"refs/tags/{previous_version}", safe="")
     published_sha = sha_ok(api.get(f"/commits/{tag_ref}").get("sha"))
-    if git_output("merge-base", candidate.base_sha, published_sha).strip() != published_sha:
+    if git_output("merge-base", "--", sha_ok(candidate.base_sha), published_sha).strip() != published_sha:
         raise Blocked("The latest published release is not in the Fast Track candidate base history.")
 
 
@@ -1028,11 +1038,13 @@ def github_from_environment():
     return GitHub(os.environ.get("GITHUB_REPOSITORY", ""), token, api_url, server_url)
 
 
-def local_text(path):
+def read_evidence_stdin():
+    if sys.stdin.isatty():
+        raise Blocked("Provide Fast Track evidence as UTF-8 data on stdin.")
     try:
-        return Path(path).read_bytes().decode("utf-8")
+        return sys.stdin.buffer.read().decode("utf-8")
     except (OSError, UnicodeError):
-        raise Blocked("Cannot read UTF-8 Fast Track evidence input.") from None
+        raise Blocked("Cannot read UTF-8 Fast Track evidence from stdin.") from None
 
 
 def fast_track_records(candidate, candidate_comment, preparation_issue_number, evidence):
@@ -1092,7 +1104,7 @@ def main():
     approve.add_argument("version")
     approve.add_argument("name")
     approve.add_argument("issue", type=int)
-    approve.add_argument("issue_body_file")
+    approve.description = "Read the exact UTF-8 delivery Issue body from stdin."
     candidate_parser = commands.add_parser("fast-track-candidate")
     candidate_parser.add_argument("version")
     candidate_parser.add_argument("name")
@@ -1102,10 +1114,9 @@ def main():
     candidate_parser.add_argument("implementation_sha")
     candidate_parser.add_argument("prepared_sha")
     finalize = commands.add_parser("fast-track-records")
-    finalize.add_argument("candidate_file")
     finalize.add_argument("candidate_comment", type=int)
     finalize.add_argument("preparation_issue", type=int)
-    finalize.add_argument("evidence_file")
+    finalize.description = "Read a UTF-8 JSON object with candidate_markdown and evidence from stdin."
     commands.add_parser("resolve-auto")
     for command in ("publish", "publish-auto", "dispatch-deploy"):
         commands.add_parser(command).add_argument("value")
@@ -1120,7 +1131,7 @@ def main():
             print(format_record(PREPARATION_MARKER, asdict(record)))
             return 0
         if args.command == "fast-track-approval":
-            approval = fast_track_approval(args.issue, args.version, args.name, local_text(args.issue_body_file))
+            approval = fast_track_approval(args.issue, args.version, args.name, read_evidence_stdin())
             print(format_record(FAST_TRACK_APPROVAL, approval))
             return 0
         if args.command == "fast-track-candidate":
@@ -1134,14 +1145,19 @@ def main():
             print(markdown)
             return 0
         if args.command == "fast-track-records":
-            candidate = parse_candidate(local_text(args.candidate_file))
-            check_local_candidate(candidate)
             try:
-                evidence = json.loads(local_text(args.evidence_file), object_pairs_hook=unique_json_object)
+                payload = json.loads(read_evidence_stdin(), object_pairs_hook=unique_json_object)
             except (ValueError, RecursionError):
                 raise Blocked("Invalid Fast Track acceptance evidence JSON.") from None
+            if (
+                not isinstance(payload, dict) or set(payload) != {"candidate_markdown", "evidence"}
+                or not isinstance(payload["candidate_markdown"], str)
+            ):
+                raise Blocked("Expected candidate_markdown and evidence in the Fast Track stdin JSON object.")
+            candidate = parse_candidate(payload["candidate_markdown"])
+            check_local_candidate(candidate)
             print(json.dumps(fast_track_records(
-                candidate, args.candidate_comment, args.preparation_issue, evidence
+                candidate, args.candidate_comment, args.preparation_issue, payload["evidence"]
             ), indent=2, ensure_ascii=False))
             return 0
         if args.command in ("resolve-auto", "publish-auto"):

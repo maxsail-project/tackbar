@@ -910,12 +910,12 @@ An amendment that changes the Issue body requires re-evaluation before delivery.
    pilot. Exclude these from the single delivery Issue's changelog scope and from
    claimed acceptance. Stop if unrelated product work would ride the release.
 2. Save the exact retrieved Issue body's UTF-8 bytes to a temporary file. From
-   the repository root use the following local command. Post its marked Markdown
+   the repository root, send those bytes to the command's standard input. Post its marked Markdown
    through the authorized connected account on the open delivery Issue and retain
    its numeric comment ID.
 
-   ```text
-   python3 scripts/release_publication.py fast-track-approval VERSION "RELEASE NAME" DELIVERY_ISSUE ISSUE_BODY_FILE
+   ```sh
+   python3 scripts/release_publication.py fast-track-approval VERSION "RELEASE NAME" DELIVERY_ISSUE < ISSUE_BODY_FILE
    ```
 
 3. Perform independent implementation, focused validation and coordinator review.
@@ -949,18 +949,18 @@ An amendment that changes the Issue body requires re-evaluation before delivery.
    candidate SHA. Check complete regression, Quality Gate and applicable build
    evidence. Keep both Issues open while CI is absent, pending or failed. Re-read
    approval, candidate comments, artifacts and current main before finalization.
-   Save the exact candidate comment as Markdown and the connector's retrieved
-   evidence as JSON containing `main_sha` and a `workflow_runs` array of raw
-   SonarQube run objects. Discover push run IDs for the exact SHA with the
+   Prepare a UTF-8 JSON object with `candidate_markdown` set to the exact candidate
+   comment and `evidence` set to an object containing `main_sha` and a `workflow_runs`
+   array of raw SonarQube run objects. Discover push run IDs for the exact SHA with the
    connector, then fetch each SonarQube run from
    `https://api.github.com/repos/maxsail-project/tackbar/actions/runs/RUN_ID`.
    The normalized connector rows omit branch, event, SHA and attempt, which the
    verifier requires. Include each matching run's latest attempt as returned by
-   GitHub. The command prints two complete marked Markdown comments encoded as
-   JSON values.
+   GitHub. Send the JSON object to the command's standard input. The command prints
+   two complete marked Markdown comments encoded as JSON values.
 
-   ```text
-   python3 scripts/release_publication.py fast-track-records CANDIDATE_FILE CANDIDATE_COMMENT PREPARATION_ISSUE EVIDENCE_FILE
+   ```sh
+   python3 scripts/release_publication.py fast-track-records CANDIDATE_COMMENT PREPARATION_ISSUE < FAST_TRACK_INPUT_JSON
    ```
 
 7. Record the reviewed commits, focused checks, exact CI run and acceptance
