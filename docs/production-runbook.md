@@ -168,10 +168,14 @@ for the separate post-deployment validation.
 
 ## Normal production deployment
 
-For an authorized prepared version, open **GitHub → Actions → Publish Release
-→ Run workflow**, select `main`, and enter the exact version. The Publisher
-may coordinate that same workflow. The workflow uses the built-in repository
-token to create and verify the tag and Release, then explicitly dispatches
+For a prepared candidate with an explicit
+[Auto Publish authorization](workflows/release-preparation-workflow.md#auto-publish-authorization),
+the completed preparation and latest successful exact-SHA push CI can start
+**Publish Release** on `main`. For an explicitly authorized manual
+publication, open **GitHub → Actions → Publish Release → Run workflow**,
+select `main`, and enter the exact version. The Publisher may coordinate that
+same workflow. It uses the built-in repository token to create and verify the
+tag and Release, then explicitly dispatches
 **Deploy Production** with the published tag. Releases created with this token
 do not start deployment via the release event. Releases published externally
 retain the existing non-draft, non-prerelease release-event trigger.
@@ -231,6 +235,18 @@ its workflow-owned technical health checks. It does not establish that any
 release-specific manual functional production validation also occurred.
 
 ## Manual retry and operator fallback
+
+When Auto Publish takes no action or its event is missing, inspect both the
+preparation and exact-SHA SonarQube evidence and the **Publish Release**
+summary, if present. An explicitly authorized manual publication uses the same
+workflow with the exact prepared version, after verifying the tag and
+Release are absent. An existing tag or Release requires the recovery path
+below.
+
+Fast Track manual publication also verifies its original approval, provisional
+candidate and exact successful CI attempt. Recover an interrupted or failed
+candidate through the [Fast Track procedure](workflows/release-preparation-workflow.md#13-fast-track-candidate)
+before attempting publication.
 
 If publication is verified and the dispatch fails, is uncertain or does not
 run, inspect **Deploy Production** history for the exact tag. Recover deployment

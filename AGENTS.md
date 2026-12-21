@@ -192,6 +192,16 @@ workflow directly from GitHub Actions. Publication authority includes its standa
 handoff to **Deploy Production** after verified publication. Any manual deployment or
 retry requires the applicable separate authorization.
 
+For one explicitly approved delivery Issue and exact prepared candidate, the product
+owner can authorize [Auto Publish](docs/workflows/release-preparation-workflow.md#auto-publish-authorization).
+The owner may record the authorization directly, or explicitly authorize it in the
+coordinating session and have that coordinator record it using the trusted maintainer
+account. The coordinator must verify the exact prepared SHA, release identity and
+complete reviewed Issue scope before recording it. Account attribution identifies
+the trusted account and may represent its authorized coordinator. Preparation or
+general continuous-mode permission alone does not grant Auto Publish authority.
+The manual publication entry point remains available.
+
 The immutable tag and GitHub Release establish publication. Successful execution of the
 production deployment workflow establishes its technical deployment path, not every manual
 functional confirmation. Keep static documentation free of mutable deployment status;
@@ -278,10 +288,43 @@ ordinary flow, with the family name and subtitle chosen by the product owner, an
 preparation updates the family naming statement in this file. Later patches of that
 family may then use the default chain.
 
-**Publication.** When the recorded authorization covers publication, the Publisher
-dispatches **Publish Release** on `main` with the exact prepared version if its session
-can do so. Otherwise the product owner dispatches the same workflow from GitHub Actions.
+**Publication.** When explicit [Auto Publish authorization](docs/workflows/release-preparation-workflow.md#auto-publish-authorization)
+is recorded for the exact prepared candidate, GitHub coordinates publication.
+Otherwise, when the recorded continuous-mode authorization covers publication, the
+Publisher dispatches **Publish Release** on `main` with the exact prepared version if
+its session can do so. The product owner can dispatch the same workflow from GitHub
+Actions when the session lacks that capability.
 Release preparation and publication keep their separate procedures, checks and authorities
 in `agents/release-preparer.md`, `agents/release-publisher.md` and
 `docs/workflows/release-preparation-workflow.md`. The publication workflow owns tag and
 Release creation and the approved deployment handoff for that one tag.
+
+### Fast Track
+
+Fast Track is an opt-in delivery mode for one explicitly approved **Low**-impact
+product Issue. The scope must be localized, have objectively automatable acceptance
+and controlled regression risk, preserve compatible contracts, and need no manual
+acceptance. Examples include isolated presentation and wording, filters or sorting,
+indicators derived from existing data, bounded interactions, and small rule corrections
+or functional extensions. Assess central analytical changes individually. Exclude
+security, authorization, consent, persistence, migrations, architecture, infrastructure,
+CI/CD, deployment and materially cross-cutting changes. Labels, urgency and code size
+confer no eligibility. Medium and High stay on their applicable paths.
+
+The owner confirms eligibility, exact Issue scope, release identity/subtitle and
+publication with standard deployment handoff once, through the trusted account or
+explicitly in the coordinating session. The trusted coordinator records the approval
+as directed by the [Fast Track procedure](docs/workflows/release-preparation-workflow.md#13-fast-track-candidate).
+This grants Issue-scoped authority for that documented chain. Implementation and
+review are independent. The coordinator stages exact paths, creates separate
+implementation and provisional preparation commits, and advances `main` once from
+the inspected base with both commits. Full SonarQube CI on the exact combined
+candidate is mandatory before accepting either Issue or releasing. The trusted
+coordinator reconciles completion and hands off through Auto Publish after the
+verified CI run. A second human approval is unnecessary on the successful path.
+
+Only the scoped candidate may be promoted directly. Stop for unexpected `main`
+movement, unclear delivery scope or evidence, conflicting or revoked authorization,
+any required manual acceptance, or existing release artifacts. Apply the existing
+focused micro-fix rule and the Fast Track recovery procedure. Never create an
+immutable artifact, mark incomplete work accepted or force-push to recover.

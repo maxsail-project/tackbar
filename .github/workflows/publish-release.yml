@@ -1,6 +1,6 @@
 name: Publish Release
 
-run-name: Publish Release — ${{ inputs.version }}
+run-name: Publish Release — ${{ inputs.version || 'Auto Publish' }}
 
 on:
   workflow_dispatch:
@@ -9,55 +9,65 @@ on:
         description: Prepared release version, for example v0.7.38
         required: true
         type: string
+  workflow_run:
+    workflows: [SonarQube]
+    branches: [main]
+    types: [completed]
+  issues:
+    types: [closed]
 
 permissions: {}
 
-concurrency:
-  group: release-publication
-  cancel-in-progress: false
-
 jobs:
-  publish:
-    name: Validate and publish exact release
-    if: github.ref == 'refs/heads/main'
+  resolve:
+    name: Resolve automatic publication candidate
+    if: >-
+      github.repository == 'maxsail-project/tackbar' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.head_sha == github.sha) ||
+        (github.event_name == 'issues' && github.event.issue.state_reason == 'completed' &&
+         contains(github.event.issue.labels.*.name, 'release-preparation') &&
+         contains(github.event.issue.labels.*.name, 'group:operations'))
+      )
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+
+    steps:
+      - name: Checkout trusted main event snapshot
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify automatic publication eligibility
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_publication.py resolve-auto
+
+  publish:
+    name: Serialize publication and deployment handoff
+    needs: resolve
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'workflow_dispatch' || needs.resolve.outputs.version != '')
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
     permissions:
       contents: write
       issues: read
-      actions: read
-    outputs:
-      version: ${{ steps.publish.outputs.version }}
-
-    steps:
-      - name: Checkout publication tooling
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          persist-credentials: false
-
-      - name: Verify preparation, CI and immutable publication
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: python3 scripts/release_publication.py publish -- "$RELEASE_VERSION"
-
-  dispatch-deploy:
-    name: Dispatch Deploy Production after verified publication
-    needs: publish
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
       actions: write
-      contents: read
-
-    steps:
-      - name: Checkout publication tooling
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          persist-credentials: false
-
-      - name: Dispatch production deployment once
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.publish.outputs.version }}
-        run: python3 scripts/release_publication.py dispatch-deploy -- "$RELEASE_VERSION"
+    uses: ./.github/workflows/publish-verified-release.yml
+    with:
+      version: ${{ inputs.version || needs.resolve.outputs.version }}

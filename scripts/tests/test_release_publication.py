@@ -438,5 +438,612 @@ class DeploymentHandoffTests(unittest.TestCase):
         self.assertEqual(len(api.writes), 1)
 
 
+TRUSTED_USER = {"id": release.TRUSTED_MAINTAINER_ID, "login": "maxsail-project", "type": "User"}
+TIME = "2026-12-20T14:00:00Z"
+PREPARATION_ISSUE = 123
+DELIVERY_ISSUE = 456
+DELIVERY_CHANGELOG = CHANGELOG.replace("/issues/123)", "/issues/456)").replace("[#123]", "[#456]")
+DELIVERY_BODY = BODY.replace("/issues/123)", "/issues/456)").replace("[#123]", "[#456]")
+AUTO_PREPARATION = replace(PREPARATION, body_sha256=release.body_digest(DELIVERY_BODY))
+
+
+def trusted_comment(body, comment_id, **overrides):
+    return {
+        "body": body,
+        "id": comment_id,
+        "node_id": f"IC_{comment_id}",
+        "user": TRUSTED_USER,
+        "created_at": TIME,
+        "updated_at": TIME,
+        **overrides,
+    }
+
+
+def authorization(**overrides):
+    fields = {
+        "schema_version": 1,
+        "action": "publish-release-and-dispatch-deploy",
+        "status": "APPROVED",
+        "version": VERSION,
+        "release_name": NAME,
+        "prepared_sha": PREPARED,
+        "body_sha256": AUTO_PREPARATION.body_sha256,
+        "preparation_issue": PREPARATION_ISSUE,
+        "delivery_issue": DELIVERY_ISSUE,
+        "scope_issues": [DELIVERY_ISSUE],
+        **overrides,
+    }
+    return f"{release.AUTHORIZATION_MARKER}\n```json\n{json.dumps(fields)}\n```\n"
+
+
+def automatic_payload(event_name, **overrides):
+    repository = {"full_name": "maxsail-project/tackbar"}
+    if event_name == "issues":
+        return {
+            "action": "closed",
+            "repository": repository,
+            "issue": {"number": PREPARATION_ISSUE, "state_reason": "completed", **overrides},
+        }
+    return {
+        "action": "completed",
+        "repository": repository,
+        "workflow": {"path": ".github/workflows/sonarqube.yml"},
+        "workflow_run": ci_run(**{"head_repository": repository, **overrides}),
+    }
+
+
+class AutomaticGitHub(FakeGitHub):
+    def __init__(self):
+        super().__init__()
+        self.issues[0]["closed_at"] = TIME
+        self.comments = [trusted_comment(record(AUTO_PREPARATION), 102)]
+        self.delivering = {
+            DELIVERY_ISSUE: {"number": DELIVERY_ISSUE, "state": "closed", "state_reason": "completed"},
+        }
+        self.approvals = {DELIVERY_ISSUE: [trusted_comment(authorization(), 101)]}
+        self.main_shas = [PREPARED] * 8
+        self.edited_comment_ids = set()
+
+    def require_unedited_issue_comment(self, comment):
+        if comment["id"] in self.edited_comment_ids:
+            raise release.Blocked("The Issue comment was edited.")
+
+    def pages(self, path, params=None, *, key=None):
+        for number, comments in self.approvals.items():
+            if path == f"/issues/{number}/comments":
+                self.calls.append(("GET", path, params, key))
+                return iter(comments)
+        return super().pages(path, params, key=key)
+
+    def get(self, path, *, missing_ok=False):
+        for number, issue in self.delivering.items():
+            if path == f"/issues/{number}":
+                self.calls.append(("GET", path, missing_ok))
+                return issue
+        return super().get(path, missing_ok=missing_ok)
+
+
+class AutomaticPublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.api = AutomaticGitHub()
+
+    def event(self, event_name="issues", **overrides):
+        return release.automatic_event(
+            self.api, "maxsail-project/tackbar", event_name, automatic_payload(event_name, **overrides), PREPARED
+        )
+
+    def resolve(self, event="issues"):
+        return release.resolve_automatic(self.api, PREPARED, self.event(event), lambda _: DELIVERY_CHANGELOG)
+
+    def publish(self, event="issues", changelog=DELIVERY_CHANGELOG):
+        return release.publish(self.api, VERSION, PREPARED, lambda _: changelog, automatic=self.event(event))
+
+    def assert_auto_blocks(self, reason):
+        with self.assertRaisesRegex(release.Blocked, reason):
+            self.publish()
+        self.assertEqual(self.api.writes, [])
+
+    def test_completed_preparation_after_ci_wakes_the_publisher(self):
+        self.api.issues[0]["state"] = "open"
+        with self.assertRaisesRegex(release.Blocked, "closed as completed"):
+            self.resolve("workflow_run")
+        self.api.issues[0]["state"] = "closed"
+        self.assertEqual(self.resolve("issues"), VERSION)
+        self.assertEqual(self.api.writes, [])
+        self.assertIn(f"Version: {VERSION}", self.publish("issues"))
+        self.assertEqual(self.api.release["body"], DELIVERY_BODY)
+
+    def test_successful_ci_after_completed_preparation_wakes_the_publisher(self):
+        self.api.runs = []
+        with self.assertRaisesRegex(release.Blocked, "No push-to-main run"):
+            self.resolve("issues")
+        self.api.runs = [ci_run()]
+        self.assertEqual(self.resolve("workflow_run"), VERSION)
+        self.assertEqual(self.api.writes, [])
+        self.assertIn(f"Version: {VERSION}", self.publish("workflow_run"))
+        self.assertEqual(self.api.tag, git_ref(PREPARED))
+
+    def test_wrong_event_branch_sha_repository_or_workflow_cannot_wake(self):
+        cases = [
+            ("workflow_run", {"head_branch": "feature/301"}),
+            ("workflow_run", {"head_sha": OTHER}),
+            ("workflow_run", {"event": "pull_request"}),
+            ("workflow_run", {"conclusion": "failure"}),
+            ("workflow_run", {"head_repository": {"full_name": "fork/tackbar"}}),
+            ("issues", {"state_reason": "not_planned"}),
+            ("issues", {"pull_request": {}}),
+        ]
+        for event, overrides in cases:
+            with self.subTest(event=event, overrides=overrides), self.assertRaises(release.Blocked):
+                self.event(event, **overrides)
+        payload = automatic_payload("workflow_run")
+        payload["workflow"]["path"] = ".github/workflows/similar.yml"
+        with self.assertRaises(release.Blocked):
+            release.automatic_event(self.api, "maxsail-project/tackbar", "workflow_run", payload, PREPARED)
+        with self.assertRaisesRegex(release.Blocked, "trusted repository"):
+            release.automatic_event(self.api, "fork/tackbar", "issues", automatic_payload("issues"), PREPARED)
+        with self.assertRaisesRegex(release.Blocked, "not the matching release preparation"):
+            release.resolve_automatic(self.api, PREPARED, self.event(number=999), lambda _: DELIVERY_CHANGELOG)
+        self.assertEqual(self.api.writes, [])
+
+    def test_older_ci_completion_cannot_replace_the_latest_attempt(self):
+        self.api.runs.append(ci_run(attempt=2))
+        with self.assertRaisesRegex(release.Blocked, "no longer the latest"):
+            self.publish("workflow_run")
+        self.assertEqual(self.api.writes, [])
+
+    def test_revoked_duplicate_amended_missing_and_untrusted_approval(self):
+        cases = [
+            ([], "Expected exactly one"),
+            ([trusted_comment(authorization(), 101, user={**TRUSTED_USER, "id": 9})], "Expected exactly one"),
+            ([trusted_comment(authorization(), 101, user={**TRUSTED_USER, "type": "Bot"})], "Expected exactly one"),
+            ([trusted_comment(authorization(), 101, updated_at="2026-12-20T14:01:00Z")], "unedited"),
+            ([trusted_comment(authorization(status="REVOKED"), 101)], "does not match"),
+            ([trusted_comment(authorization(), 101), trusted_comment(authorization(), 100)], "Expected exactly one"),
+            ([trusted_comment(authorization() + release.AUTHORIZATION_MARKER, 101)], "fenced JSON"),
+            ([trusted_comment(authorization().replace('"schema_version": 1', '"schema_version": 1, "schema_version": 1'), 101)], "duplicate keys"),
+        ]
+        for comments, expected in cases:
+            with self.subTest(expected=expected):
+                self.api = AutomaticGitHub()
+                self.api.approvals[DELIVERY_ISSUE] = comments
+                self.assert_auto_blocks(expected)
+
+    def test_wrong_bound_candidate_is_rejected(self):
+        for wrong in (
+            {"action": "prepare"},
+            {"version": "v0.7.39"},
+            {"release_name": "Californian — Other subtitle"},
+            {"prepared_sha": OTHER},
+            {"body_sha256": "b" * 64},
+            {"preparation_issue": 999},
+            {"delivery_issue": 999},
+            {"scope_issues": [DELIVERY_ISSUE, 999]},
+            {"schema_version": True},
+        ):
+            with self.subTest(wrong=wrong):
+                self.api = AutomaticGitHub()
+                self.api.approvals[DELIVERY_ISSUE] = [trusted_comment(authorization(**wrong), 101)]
+                self.assert_auto_blocks("does not match the authorized candidate")
+
+    def test_edit_within_same_rest_timestamp_second_is_rejected(self):
+        self.api.edited_comment_ids = {101}
+        self.assert_auto_blocks("Issue comment was edited")
+
+    def test_historical_completion_cannot_be_authorized_retroactively(self):
+        self.api.comments = [trusted_comment(record(AUTO_PREPARATION), 100)]
+        self.assert_auto_blocks("must precede")
+
+    def test_untrusted_completion_and_unaccepted_delivering_issue_block(self):
+        self.api.comments = [trusted_comment(record(AUTO_PREPARATION), 102, user={"id": 9, "type": "User"})]
+        self.assert_auto_blocks("trusted maintainer")
+        self.api = AutomaticGitHub()
+        self.api.delivering[DELIVERY_ISSUE]["state_reason"] = "not_planned"
+        self.assert_auto_blocks("must be closed as completed")
+
+    def test_unrelated_changelog_scope_cannot_be_included(self):
+        changed = DELIVERY_BODY.replace(
+            " — Completed improvement", f" — Completed improvement\n- [#789]({REPOSITORY}/issues/789) — Other"
+        )
+        self.api.comments = [trusted_comment(record(replace(AUTO_PREPARATION, body_sha256=release.body_digest(changed))), 102)]
+        self.api.delivering[789] = {"number": 789, "state": "closed", "state_reason": "completed"}
+        self.api.approvals[789] = []
+        self.api.approvals[DELIVERY_ISSUE] = [trusted_comment(authorization(body_sha256=release.body_digest(changed)), 101)]
+        with self.assertRaisesRegex(release.Blocked, "does not match the authorized candidate"):
+            self.publish(changelog=DELIVERY_CHANGELOG.replace(DELIVERY_BODY, changed))
+        self.assertEqual(self.api.writes, [])
+        scoped = authorization(body_sha256=release.body_digest(changed), scope_issues=[DELIVERY_ISSUE, 789])
+        self.api.approvals[DELIVERY_ISSUE] = [trusted_comment(scoped, 101)]
+        self.assertIn(f"Version: {VERSION}", self.publish(changelog=DELIVERY_CHANGELOG.replace(DELIVERY_BODY, changed)))
+
+    def test_exact_body_digest_is_required_before_any_mutation(self):
+        with self.assertRaisesRegex(release.Blocked, "SHA-256 differs"):
+            self.publish(changelog=DELIVERY_CHANGELOG.replace("preserve accents", "preserve all accents"))
+        self.assertEqual(self.api.writes, [])
+
+    def test_preflight_revocation_blocks_tag_creation(self):
+        original = self.api.pages
+
+        def revoke_on_recheck(path, *args, **kwargs):
+            if path == f"/issues/{DELIVERY_ISSUE}/comments" and any(call[1] == path for call in self.api.calls):
+                self.api.approvals[DELIVERY_ISSUE] = []
+            return original(path, *args, **kwargs)
+
+        with patch.object(self.api, "pages", side_effect=revoke_on_recheck):
+            self.assert_auto_blocks("Expected exactly one")
+
+    def test_revocation_after_tag_creation_preserves_the_partial_state(self):
+        original = self.api.request
+
+        def revoke_after_tag(method, path, payload):
+            result = original(method, path, payload)
+            if path == "/git/refs":
+                self.api.approvals[DELIVERY_ISSUE] = []
+            return result
+
+        with patch.object(self.api, "request", side_effect=revoke_after_tag):
+            with self.assertRaisesRegex(release.PublicationUnverified, "Observed Release: absent"):
+                self.publish()
+        self.assertEqual([path for _, path, _ in self.api.writes], ["/git/refs"])
+        self.api.approvals[DELIVERY_ISSUE] = [trusted_comment(authorization(), 101)]
+        with self.assertRaisesRegex(release.Blocked, "incomplete or conflicts"):
+            self.publish()
+        self.assertEqual(len(self.api.writes), 1)
+
+    def test_duplicate_wake_reads_exact_publication_without_output_or_writes(self):
+        self.publish()
+        count = len(self.api.writes)
+        env = {
+            "GITHUB_EVENT_NAME": "workflow_run",
+            "GITHUB_REPOSITORY": "maxsail-project/tackbar",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_SHA": PREPARED,
+            "GITHUB_RUN_ATTEMPT": "1",
+        }
+        real_publish = release.publish
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps(automatic_payload("workflow_run")), encoding="utf-8")
+            output_path = Path(directory) / "output"
+            env.update(GITHUB_EVENT_PATH=str(event_path), GITHUB_OUTPUT=str(output_path))
+            with (
+                patch.dict(os.environ, env, clear=True),
+                patch.object(release.sys, "argv", ["release_publication.py", "publish-auto", VERSION]),
+                patch.object(release, "github_from_environment", return_value=self.api),
+                patch.object(release, "publish", side_effect=lambda *args, **kwargs: real_publish(
+                    *args, load=lambda _: DELIVERY_CHANGELOG, **kwargs
+                )),
+                patch("sys.stdout", new_callable=io.StringIO) as stdout,
+            ):
+                self.assertEqual(release.main(), 0)
+                self.assertIn("ALREADY PUBLISHED", stdout.getvalue())
+            self.assertFalse(output_path.exists())
+        self.assertEqual(len(self.api.writes), count)
+
+    def test_manual_publication_uses_v1_without_an_automatic_approval(self):
+        self.api.approvals[DELIVERY_ISSUE] = []
+        result = release.publish(self.api, VERSION, PREPARED, lambda _: DELIVERY_CHANGELOG)
+        self.assertIn(f"Version: {VERSION}", result)
+        self.assertEqual(len(self.api.writes), 2)
+
+
+class GitHubCommentEvidenceTests(unittest.TestCase):
+    def test_graphql_checks_exact_comment_and_explicit_null_editor_timestamp(self):
+        api = release.GitHub("maxsail-project/tackbar", "fixture", "https://api.github.com", "https://github.com")
+        comment = trusted_comment(authorization(), 101)
+        node = {"id": comment["node_id"], "body": comment["body"], "lastEditedAt": None}
+        with patch.object(api, "_request", return_value=(200, {"data": {"node": node}})) as request:
+            api.require_unedited_issue_comment(comment)
+        method, url, payload = request.call_args.args
+        self.assertEqual((method, url), ("POST", "https://api.github.com/graphql"))
+        self.assertTrue(payload["query"].startswith("query("))
+        self.assertEqual(payload["variables"], {"id": comment["node_id"]})
+        bad_responses = [
+            {"data": {"node": {**node, "lastEditedAt": TIME}}},
+            {"data": {"node": {**node, "body": "Changed."}}},
+            {"data": {"node": {"id": node["id"], "body": node["body"]}}},
+            {"data": {"node": node}, "errors": [{"message": "Unavailable"}]},
+            {"data": {"node": None}},
+        ]
+        for response in bad_responses:
+            with (
+                self.subTest(response=response),
+                patch.object(api, "_request", return_value=(200, response)),
+                self.assertRaises(release.Blocked),
+            ):
+                api.require_unedited_issue_comment(comment)
+
+
+TRACK_BASE = "c" * 40
+TRACK_IMPLEMENTATION = "d" * 40
+PUBLISHED_SHA = "e" * 40
+PRIOR_VERSION = "v0.7.37"
+ISSUE_BODY = "Reviewed Low-impact Issue and its approved acceptance criteria."
+TRACK_CANDIDATE = release.FastTrackCandidate(
+    1, "PROVISIONAL", DELIVERY_ISSUE, 11, VERSION, NAME,
+    TRACK_BASE, TRACK_IMPLEMENTATION, PREPARED, AUTO_PREPARATION.body_sha256,
+)
+
+
+def fast_track_comment(marker, data, comment_id, timestamp=TIME):
+    return trusted_comment(
+        release.format_record(marker, data), comment_id, created_at=timestamp, updated_at=timestamp
+    )
+
+
+def track_run(**overrides):
+    repository = {"full_name": release.AUTO_REPOSITORY}
+    return ci_run(**{
+        "path": ".github/workflows/sonarqube.yml",
+        "repository": repository,
+        "head_repository": repository,
+        "created_at": "2026-12-20T14:00:02Z",
+        "updated_at": "2026-12-20T14:15:00Z",
+        **overrides,
+    })
+
+
+class FastTrackGitHub(AutomaticGitHub):
+    def __init__(self):
+        super().__init__()
+        self.runs = [track_run()]
+        self.issues[0]["closed_at"] = "2026-12-20T14:16:00Z"
+        self.delivering[DELIVERY_ISSUE].update(body=ISSUE_BODY, closed_at="2026-12-20T14:15:01Z")
+        self.approvals[DELIVERY_ISSUE] = [
+            fast_track_comment(
+                release.FAST_TRACK_APPROVAL,
+                release.fast_track_approval(DELIVERY_ISSUE, VERSION, NAME, ISSUE_BODY),
+                11,
+            ),
+            trusted_comment(
+                authorization(), 13, created_at="2026-12-20T14:15:01Z", updated_at="2026-12-20T14:15:01Z"
+            ),
+        ]
+        self.preparation = release.FastTrackPreparation(
+            **{**asdict(AUTO_PREPARATION), "schema_version": 2},
+            candidate_comment=12, ci_run_id=110, ci_run_attempt=1,
+        )
+        self.comments = [
+            fast_track_comment(release.FAST_TRACK_CANDIDATE, asdict(TRACK_CANDIDATE), 12, "2026-12-20T14:00:01Z"),
+            fast_track_comment(release.PREPARATION_MARKER, asdict(self.preparation), 14, "2026-12-20T14:15:02Z"),
+        ]
+        self.published = {"tag_name": PRIOR_VERSION, "draft": False, "prerelease": False}
+
+    def get(self, path, *, missing_ok=False):
+        if path == "/releases/latest":
+            return self.published
+        if path == "/commits/refs%2Ftags%2Fv0.7.37":
+            return {"sha": PUBLISHED_SHA}
+        return super().get(path, missing_ok=missing_ok)
+
+
+class FastTrackTests(unittest.TestCase):
+    def setUp(self):
+        self.api = FastTrackGitHub()
+
+    def publish(self, event=None):
+        with (
+            patch.object(release, "check_local_candidate", return_value=PRIOR_VERSION) as candidate_check,
+            patch.object(release, "git_output", return_value=PUBLISHED_SHA + "\n"),
+        ):
+            result = release.publish(self.api, VERSION, PREPARED, lambda _: DELIVERY_CHANGELOG, automatic=event)
+        candidate_check.assert_any_call(TRACK_CANDIDATE, retry=False)
+        return result
+
+    def assert_blocked(self, reason, event=None):
+        with self.assertRaisesRegex(release.Blocked, reason):
+            self.publish(event)
+        self.assertEqual(self.api.writes, [])
+
+    def test_auto_and_manual_publish_same_exact_fast_track_candidate(self):
+        for event in (release.AutomaticEvent(preparation_issue=PREPARATION_ISSUE), None):
+            with self.subTest(event=event):
+                self.api = FastTrackGitHub()
+                self.assertIn(f"Version: {VERSION}", self.publish(event))
+                self.assertEqual(self.api.release["body"], DELIVERY_BODY)
+                self.assertEqual(self.api.tag, git_ref(PREPARED))
+                self.assertEqual(len(self.api.writes), 2)
+
+    def test_duplicate_auto_event_observes_completed_artifacts(self):
+        event = release.AutomaticEvent(preparation_issue=PREPARATION_ISSUE)
+        self.publish(event)
+        with self.assertRaises(release.AlreadyPublished):
+            self.publish(event)
+        self.assertEqual(len(self.api.writes), 2)
+
+    def test_manual_cannot_substitute_v1_or_omit_candidate(self):
+        self.api.comments[1]["body"] = record(AUTO_PREPARATION)
+        self.assert_blocked("requires its schema v2")
+        self.api = FastTrackGitHub()
+        self.api.comments.pop(0)
+        self.assert_blocked("initial Fast Track candidate")
+
+    def test_revoked_scope_changed_and_edited_approval_are_blocked(self):
+        self.api.approvals[DELIVERY_ISSUE].append(
+            fast_track_comment(release.FAST_TRACK_APPROVAL, {"status": "REVOKED"}, 15)
+        )
+        self.assert_blocked("unrevoked Issue approval")
+        self.api = FastTrackGitHub()
+        self.api.delivering[DELIVERY_ISSUE]["body"] += " Scope drift."
+        self.assert_blocked("approved candidate|reviewed scope")
+        self.api = FastTrackGitHub()
+        self.api.edited_comment_ids.add(11)
+        self.assert_blocked("comment was edited")
+
+    def test_fast_track_publication_authorization_cannot_be_omitted(self):
+        self.api.approvals[DELIVERY_ISSUE].pop()
+        self.assert_blocked("exactly one trusted Auto Publish record")
+
+    def test_revocation_between_preflight_and_tag_blocks_mutation(self):
+        require_evidence = release.require_fast_track_evidence
+        read_count = 0
+
+        def verify(*args):
+            nonlocal read_count
+            read_count += 1
+            if read_count == 2:
+                self.api.approvals[DELIVERY_ISSUE].append(
+                    fast_track_comment(release.FAST_TRACK_APPROVAL, {"status": "REVOKED"}, 15)
+                )
+            return require_evidence(*args)
+
+        with patch.object(release, "require_fast_track_evidence", side_effect=verify):
+            self.assert_blocked("unrevoked Issue approval")
+        self.assertEqual(read_count, 2)
+
+    def test_wrong_and_newer_ci_attempts_never_finalize(self):
+        self.api.runs.append(track_run(attempt=2))
+        self.assert_blocked("latest successful exact-SHA CI attempt")
+        for overrides in ({"head_branch": "feature/301"}, {"event": "pull_request"}, {"head_sha": OTHER}):
+            with self.subTest(overrides=overrides):
+                self.api = FastTrackGitHub()
+                self.api.runs = [track_run(**overrides)]
+                self.assert_blocked("No push-to-main run")
+
+    def test_open_delivery_and_early_acceptance_are_blocked(self):
+        self.api.delivering[DELIVERY_ISSUE]["state"] = "open"
+        self.assert_blocked("not closed as completed")
+        self.api = FastTrackGitHub()
+        self.api.delivering[DELIVERY_ISSUE]["closed_at"] = "2026-12-20T14:14:59Z"
+        self.assert_blocked("acceptance only after CI")
+
+    def test_conflicting_candidate_comment_and_latest_release_drift_block(self):
+        self.api.comments.insert(1, fast_track_comment(
+            release.FAST_TRACK_CANDIDATE, asdict(TRACK_CANDIDATE), 22, "2026-12-20T14:00:01Z"
+        ))
+        self.assert_blocked("bind the latest exact candidate")
+        self.api = FastTrackGitHub()
+        self.api.published["tag_name"] = "v0.7.36"
+        self.assert_blocked("latest published release")
+
+    def test_published_release_must_be_in_base_history(self):
+        with (
+            patch.object(release, "check_local_candidate", return_value=PRIOR_VERSION),
+            patch.object(release, "git_output", return_value=OTHER + "\n"),
+            self.assertRaisesRegex(release.Blocked, "not in the Fast Track candidate base history"),
+        ):
+            release.publish(self.api, VERSION, PREPARED, lambda _: DELIVERY_CHANGELOG)
+        self.assertEqual(self.api.writes, [])
+
+    def test_correction_is_allowed_only_from_the_failed_previous_candidate(self):
+        previous = replace(
+            TRACK_CANDIDATE, base_sha=PUBLISHED_SHA, implementation_sha=OTHER, prepared_sha=TRACK_BASE
+        )
+        self.api.comments.insert(0, fast_track_comment(release.FAST_TRACK_CANDIDATE, asdict(previous), 115, TIME))
+        self.api.approvals[DELIVERY_ISSUE][0].update(
+            created_at="2026-12-20T13:59:00Z", updated_at="2026-12-20T13:59:00Z",
+        )
+        self.api.runs.append(track_run(
+            number=9, head_sha=TRACK_BASE, conclusion="failure", updated_at="2026-12-20T14:00:00Z"
+        ))
+        with (
+            patch.object(release, "check_local_candidate", return_value=PRIOR_VERSION) as candidate_check,
+            patch.object(release, "git_output", return_value=PUBLISHED_SHA + "\n"),
+        ):
+            self.assertIn(f"Version: {VERSION}", release.publish(
+                self.api, VERSION, PREPARED, lambda _: DELIVERY_CHANGELOG
+            ))
+        candidate_check.assert_any_call(previous, retry=False)
+        candidate_check.assert_any_call(TRACK_CANDIDATE, retry=True)
+
+    def test_correction_without_failed_ci_never_publishes(self):
+        previous = replace(
+            TRACK_CANDIDATE, base_sha=PUBLISHED_SHA, implementation_sha=OTHER, prepared_sha=TRACK_BASE
+        )
+        self.api.comments.insert(0, fast_track_comment(release.FAST_TRACK_CANDIDATE, asdict(previous), 115, TIME))
+        self.api.runs.append(track_run(number=9, head_sha=TRACK_BASE, conclusion="success"))
+        self.assert_blocked("requires a failed exact-SHA push CI")
+
+    def test_final_records_bind_candidate_issue_and_run_from_connector_evidence(self):
+        result = release.fast_track_records(TRACK_CANDIDATE, 12, PREPARATION_ISSUE, {
+            "main_sha": PREPARED, "workflow_runs": [track_run()],
+        })
+        self.assertEqual(
+            release.parse_preparation([result["completion_comment"]], VERSION), self.api.preparation
+        )
+        self.assertEqual(
+            release.marked_json(result["authorization_comment"], release.AUTHORIZATION_MARKER),
+            release.marked_json(authorization(), release.AUTHORIZATION_MARKER),
+        )
+        self.assertEqual(self.api.writes, [])
+
+    def test_post_ci_record_generator_blocks_failed_newer_run_and_moved_main(self):
+        for evidence, reason in (
+            ({"main_sha": OTHER, "workflow_runs": [track_run()]}, "Remote main evidence"),
+            ({
+                "main_sha": PREPARED,
+                "workflow_runs": [track_run(), track_run(attempt=2, conclusion="failure")],
+            }, "CI must pass"),
+        ):
+            with self.subTest(evidence=evidence), self.assertRaisesRegex(release.Blocked, reason):
+                release.fast_track_records(TRACK_CANDIDATE, 12, PREPARATION_ISSUE, evidence)
+
+    def test_record_generation_rejects_unrelated_or_normalized_green_run(self):
+        for run in (
+            ci_run(),
+            track_run(path=".github/workflows/publish-release.yml"),
+            track_run(head_repository={"full_name": "fork/tackbar"}),
+        ):
+            with self.subTest(run=run), self.assertRaisesRegex(release.Blocked, "raw SonarQube runs"):
+                release.fast_track_records(TRACK_CANDIDATE, 12, PREPARATION_ISSUE, {
+                    "main_sha": PREPARED, "workflow_runs": [run],
+                })
+
+
+class LocalFastTrackCandidateTests(unittest.TestCase):
+    def setUp(self):
+        historical_start = DELIVERY_CHANGELOG.index(f"## {PRIOR_VERSION}")
+        candidate_start = DELIVERY_CHANGELOG.index(f"## {VERSION}")
+        previous = DELIVERY_CHANGELOG[:candidate_start] + DELIVERY_CHANGELOG[historical_start:]
+        self.changelogs = {
+            TRACK_BASE: previous,
+            TRACK_IMPLEMENTATION: previous,
+            PREPARED: DELIVERY_CHANGELOG,
+        }
+        self.parents = {PREPARED: TRACK_IMPLEMENTATION, TRACK_IMPLEMENTATION: TRACK_BASE}
+        self.paths = ["CHANGELOG.md"]
+
+    def git(self, command, *args):
+        if command == "show":
+            return self.parents[args[-1]] + "\n"
+        if command == "diff":
+            return "\0".join((*self.paths, ""))
+        raise AssertionError(f"Unexpected git command {command}.")
+
+    def check(self, candidate=TRACK_CANDIDATE, **kwargs):
+        with (
+            patch.object(release, "git_output", side_effect=self.git),
+            patch.object(release, "read_changelog", side_effect=self.changelogs.__getitem__),
+        ):
+            return release.check_local_candidate(candidate, **kwargs)
+
+    def test_valid_two_commit_changelog_and_history(self):
+        self.assertEqual(self.check(retry=False), PRIOR_VERSION)
+
+    def test_valid_correction_can_preserve_provisional_entry(self):
+        self.changelogs[TRACK_BASE] = self.changelogs[TRACK_IMPLEMENTATION] = DELIVERY_CHANGELOG
+        self.paths.clear()
+        self.assertEqual(self.check(retry=True), PRIOR_VERSION)
+        with self.assertRaisesRegex(release.Blocked, "initial or correction state"):
+            self.check(retry=False)
+
+    def test_merge_parent_and_extra_preparation_file_are_blocked(self):
+        self.parents[PREPARED] = f"{TRACK_IMPLEMENTATION} {OTHER}"
+        with self.assertRaisesRegex(release.Blocked, "single-parent"):
+            self.check()
+        self.parents[PREPARED] = TRACK_IMPLEMENTATION
+        self.paths.append("unrelated.txt")
+        with self.assertRaisesRegex(release.Blocked, "may change only that file"):
+            self.check()
+
+    def test_historical_edit_and_scope_drift_are_blocked(self):
+        self.changelogs[PREPARED] = DELIVERY_CHANGELOG.replace("Old text.", "Edited history.")
+        with self.assertRaisesRegex(release.Blocked, "historical changelog"):
+            self.check()
+        self.changelogs[PREPARED] = DELIVERY_CHANGELOG
+        with self.assertRaisesRegex(release.Blocked, "single delivery Issue"):
+            self.check(replace(TRACK_CANDIDATE, delivery_issue=999))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,68 @@
+name: Publish Verified Release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Exact prepared release version
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Validate and publish exact release
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.workflow_ref == format('{0}/.github/workflows/publish-release.yml@refs/heads/main', github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: read
+      actions: read
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
+
+    steps:
+      - name: Checkout publication tooling
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify preparation, CI and immutable publication
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            python3 scripts/release_publication.py publish -- "$RELEASE_VERSION"
+          else
+            python3 scripts/release_publication.py publish-auto -- "$RELEASE_VERSION"
+          fi
+
+  dispatch-deploy:
+    name: Dispatch Deploy Production after verified publication
+    needs: publish
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.publish.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - name: Checkout publication tooling
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Dispatch production deployment once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.publish.outputs.version }}
+        run: python3 scripts/release_publication.py dispatch-deploy -- "$RELEASE_VERSION"

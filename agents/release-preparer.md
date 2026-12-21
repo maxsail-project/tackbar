@@ -69,6 +69,12 @@ derivation is not choosing a version. All preconditions and failure conditions i
 definition and all procedure steps in the workflow still apply, together with the
 continuous-mode safeguards in `AGENTS.md`.
 
+For an explicitly authorized Auto Publish, coordinate the order of the
+[authorization and completion records](../docs/workflows/release-preparation-workflow.md#auto-publish-authorization)
+before closing the preparation Issue. The trusted maintainer account posts the
+scope authorization and the preparation completion record. A preparation
+invocation alone grants no authority to record publication approval.
+
 That invocation also supplies the documentation authority above: it authorizes the
 mandatory release-relevant documentation review and all evidence-based documentation
 updates defined by the workflow. The Release Preparer does not need separate
@@ -82,6 +88,15 @@ only the matching release-preparation Issue after successful preparation.
 
 Do not request another confirmation immediately before the preparation commit
 or push.
+
+For an explicitly authorized [Fast Track candidate](../docs/workflows/release-preparation-workflow.md#13-fast-track-candidate),
+the coordinator invokes the preparation role before CI for one reviewed Low-impact
+Issue. The role may stage and commit the provisional changelog on the same local
+candidate and create or reuse its open preparation Issue. The coordinator promotes
+both commits together and finalizes preparation after exact-candidate CI and
+acceptance. This is the sole exception to the ordinary completed-Issue precondition
+for provisional preparation. All publication and acceptance requirements still
+apply before finalization.
 
 ## Inputs
 
@@ -149,7 +164,7 @@ The Release Preparer must not:
 - invent a release-family name;
 - invent release scope;
 - add feature scope;
-- treat an open Issue as delivered;
+- treat an open Issue as delivered, including an open Fast Track candidate;
 - treat a `not_planned`, duplicate, unrelated or otherwise non-delivered Issue
   as delivered;
 - promote planned, open or deferred Issues or other pending work, including
@@ -230,8 +245,8 @@ applies:
 - remote `main` moves incompatibly, including before the preparation push;
 - staging, commit, push or remote verification fails;
 - the release-preparation Issue cannot be recorded or closed correctly;
-- the requested tag or GitHub Release appears before publication handoff is
-  complete;
+- the requested tag or GitHub Release appears before the preparation Issue
+  closes or appears without a verified publication after that closure;
 - any other required preparation precondition cannot be verified.
 
 Prefer `BLOCKED` over guessing.
@@ -264,7 +279,7 @@ Documentation review: <classifications, updates and deferred findings>
 Validation: <release-preparation checks and results>
 Proposed tag: <tag>
 Publication metadata: <release-notes/limitations summary and v1 preparation record link>
-Next action: Publish <version>
+Publication handoff: <Auto Publish activation or manual Publish <version>>
 ```
 
 On failure, report:
@@ -278,6 +293,7 @@ Preparation issue: <URL or not created>
 Required action: <smallest required human/project action>
 ```
 
-Do not report `READY_FOR_PUBLICATION` unless every condition of the workflow's
-[publication readiness gate](../docs/workflows/release-preparation-workflow.md#11-publication-readiness-gate)
-is true.
+Report `READY_FOR_PUBLICATION` using the workflow's
+[publication readiness gate](../docs/workflows/release-preparation-workflow.md#11-publication-readiness-gate).
+If Auto Publish finishes during read-back, report verified publication and
+deployment handoff separately from preparation, using the exact workflow run.
