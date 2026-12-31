@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
-import type { AnalysisWindowRange } from '../utils/analysisWindow'
+import { commitSessionTimelineWindow, type AnalysisWindowRange } from '../utils/analysisWindow'
 import { formatGpsTime } from '../utils/replay'
-import type { InferredSessionRace } from '../utils/sessionRaces'
+import { raceEndDescription } from '../utils/sessionRaces'
 import { formatWindClassification, type WindWindowClassification } from '../utils/windContext'
-import { windSegmentRaceLabel } from '../utils/windSegmentRaces'
+import {
+  compactWindSegmentKind, contextualSegmentDescription, isContextualWindSegment,
+  type ContextualWindSegment,
+} from '../utils/contextualWindSegments'
 import {
   formatWindSegmentKind,
   type WindSegment,
@@ -13,14 +16,13 @@ import {
 import { formatAnalysisWindowDuration } from './AnalysisWindow'
 
 interface WindSegmentsListProps {
-  /** Whole P segments in the retained external Analysis Window scope (#291 D1, D4). */
+  /** One caller-owned contextual projection in the retained external list scope. */
   segments: WindSegment[]
   /** Actual shared Analysis Window; marks selected and partial rows independently of list scope. */
   analysisWindow: AnalysisWindowRange | null
-  /** Existing ephemeral race shortcuts, including their pre-start margins. */
-  sessionRaces?: InferredSessionRace[]
+  availableRange?: AnalysisWindowRange | null
   /** Receives the bounds of the activated wind segment. */
-  onSegmentSelect: (range: AnalysisWindowRange) => void
+  onSegmentSelect: (range: AnalysisWindowRange, segmentId?: string) => void
   /** Changing this (the Primary Activity) resets the type filter to All. */
   filterResetKey: string
   /**
@@ -34,9 +36,9 @@ interface WindSegmentRow {
   key: string
   type: WindSegmentKind
   range: AnalysisWindowRange
-  clipped: boolean
   comparison?: WindWindowClassification
   race: string | null
+  context?: ContextualWindSegment
 }
 
 export type WindSegmentFilter = 'all' | WindSegmentKind
@@ -74,22 +76,23 @@ function matchesWindow(range: AnalysisWindowRange, analysisWindow: AnalysisWindo
 export default function WindSegmentsList({
   segments,
   analysisWindow,
+  availableRange = null,
   onSegmentSelect,
   filterResetKey,
   comparisonSegmentClassifications,
-  sessionRaces = [],
 }: WindSegmentsListProps) {
   // Ephemeral filter, tied to the Primary it was chosen for; a new Primary falls back to All.
   const [filterState, setFilterState] = useState<{ key: string, value: WindSegmentFilter }>({ key: filterResetKey, value: 'all' })
 
   // The caller supplies the externally scoped population; the actual window only marks rows.
   const windRows: WindSegmentRow[] = segments.map((segment, index) => ({
-    key: `${segment.start}:${segment.end}`,
+    key: isContextualWindSegment(segment) ? segment.id : `${segment.start}:${segment.end}`,
     type: segment.kind,
     range: segment,
-    clipped: false,
     comparison: comparisonSegmentClassifications?.[index],
-    race: windSegmentRaceLabel(segment, sessionRaces),
+    context: isContextualWindSegment(segment) ? segment : undefined,
+    race: isContextualWindSegment(segment) && segment.race !== null
+      ? `${segment.race.label}${segment.legNumber === null ? '' : ` · L${segment.legNumber}`}` : null,
   }))
   const listed = windRows
   const counts = new Map<WindSegmentFilter, number>(FILTERS.map((filter) => [
@@ -100,6 +103,8 @@ export default function WindSegmentsList({
   const selectedFilter: WindSegmentFilter = filterState.key === filterResetKey ? filterState.value : 'all'
   const activeFilter = filters.includes(selectedFilter) ? selectedFilter : 'all'
   const visible = activeFilter === 'all' ? listed : listed.filter((row) => row.type === activeFilter)
+  const races = [...new Map(listed.flatMap(({ context }) => context?.race
+    ? [[context.race.label, context.race] as const] : [])).values()]
 
   return (
     <div className="wind-segments">
@@ -107,6 +112,10 @@ export default function WindSegmentsList({
         <p className="wind-context__note">No segments for P.</p>
       ) : (
         <>
+          {races.length > 0 && <p className="wind-context__note" data-estimated-legs-note>
+            Estimated Legs follow wind sectors, not confirmed marks or official finishes.
+            {' '}{races.map((race) => `${race.label}: ${raceEndDescription(race)}.`).join(' ')}
+          </p>}
           <div className="wind-segments__filter" role="group" aria-label="Filter wind segments by type">
             {filters.map((filter) => {
               const count = counts.get(filter) ?? 0
@@ -137,22 +146,31 @@ export default function WindSegmentsList({
                 <th scope="col" className="wind-segments__segment-column" aria-label="P segment">P</th>
                 <th scope="col">Time (UTC)</th>
                 <th scope="col">Duration</th>
-                <th scope="col" className="wind-segments__race-column">Race</th>
+                <th scope="col" className="wind-segments__race-column">Race / Leg</th>
                 {comparisonSegmentClassifications !== undefined && <th scope="col" aria-label="C segment">C</th>}
               </tr></thead>
               <tbody>
-                {visible.map(({ key, type, range, clipped, comparison, race }) => {
-                  const current = matchesWindow(range, analysisWindow)
-                  const partial = clipped || isPartlyOutsideWindow(range, analysisWindow)
+                {visible.map(({ key, type, range, comparison, race, context }) => {
+                  const committedRange = availableRange === null ? range
+                    : commitSessionTimelineWindow(range, availableRange, availableRange.start)?.analysisWindow ?? null
+                  const current = committedRange !== null && matchesWindow(committedRange, analysisWindow)
+                  const partial = isPartlyOutsideWindow(range, analysisWindow)
                   const label = filterFullLabel(type)
                   const time = `${formatGpsTime(range.start)}–${formatGpsTime(range.end)}`
+                  const description = context ? contextualSegmentDescription(context) : `${label} segment`
+                  const select = () => {
+                    if (current) return
+                    if (context) onSegmentSelect(range, context.id)
+                    else onSegmentSelect(range)
+                  }
                   return (
                     <tr
                       key={key}
                       className={`wind-segments__row${type === 'unclassified' ? ' wind-segments__row--secondary' : ''}${current ? ' wind-segments__row--current' : ''}`}
                       data-wind-segment={type}
                       data-wind-segment-partial={partial || undefined}
-                      onClick={() => { if (!current) onSegmentSelect(range) }}
+                      data-estimated-leg={context?.legNumber ?? undefined}
+                      onClick={select}
                     >
                       <td className="wind-segments__segment-column">
                         <button
@@ -160,15 +178,16 @@ export default function WindSegmentsList({
                           className={`wind-segments__button${type === 'unclassified' ? ' wind-segments__label--muted' : ''}`}
                           style={{ color: ACTIVITY_COLORS.primary }}
                           aria-pressed={current}
-                          aria-label={`Set Analysis Window to ${label} segment ${time} UTC${partial ? ', partly outside the current window' : ''}`}
+                          aria-label={`Set Analysis Window to ${description} ${time} UTC${partial ? ', partly outside the current window' : ''}${context?.contextualClipped ? ', clipped from source Wind Segment' : ''}${context?.gaps.length ? ', includes GPS gap' : ''}${context?.race ? `; ${raceEndDescription(context.race)}` : ''}`}
                         >
-                          {label}
+                          {compactWindSegmentKind(type)}
                           {partial && <span className="wind-segments__partial">partial</span>}
+                          {!!context?.gaps.length && <span className="wind-segments__provenance">gap</span>}
                         </button>
                       </td>
                       <td>{time}</td>
                       <td>{formatAnalysisWindowDuration(range.end - range.start)}</td>
-                      <td className="wind-segments__race-column">{race ?? '—'}</td>
+                      <td className="wind-segments__race-column" title={context?.race ? raceEndDescription(context.race) : undefined}>{race ?? '—'}</td>
                       {comparisonSegmentClassifications !== undefined && (
                         <td
                           data-wind-segment-comparison

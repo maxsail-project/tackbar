@@ -106,7 +106,8 @@ import { deriveManeuverWindSectors } from '../utils/maneuverWindSector'
 import { prepareSogManeuverPopulation } from '../utils/typicalSogProfile'
 import { createSelectedManeuverHighlights } from '../utils/selectedManeuverGeometry'
 import { inferSessionStarts } from '../utils/sessionStarts'
-import { inferSessionRaces } from '../utils/sessionRaces'
+import { buildSessionRaceContexts, inferSessionRaces } from '../utils/sessionRaces'
+import { contextualSegmentOverlapsScope, projectWindSegments } from '../utils/contextualWindSegments'
 import { visibleDeduplicatedSessionStartLines } from '../utils/sessionStartLines'
 import { mergeSessionStarts } from '../utils/courseStarts'
 import { deriveStartAnalysisRows } from '../utils/startAnalysis'
@@ -651,7 +652,7 @@ export function SessionViewer({
     const activities = sessionRaceTimerEvents?.activities ?? []
     return mergeSessionStarts(inferSessionStarts(activities), activities, sessionCourses)
   }, [sessionCourses, sessionRaceTimerEvents])
-  // Ephemeral race shortcuts for the Analysis Window header (#220, #242 D10).
+  // Recorded end evidence retains its existing Start Analysis short-timing meaning.
   const sessionRaces = useMemo(
     () => inferSessionRaces(sessionStarts, sessionRaceTimerEvents?.activities ?? []),
     [sessionRaceTimerEvents, sessionStarts],
@@ -1090,16 +1091,22 @@ export function SessionViewer({
   )
   const shortcutRange = primaryPending && lastReconciliation !== null
     ? lastReconciliation.availableRange : availableRange
+  const sessionRaceContexts = useMemo(
+    () => buildSessionRaceContexts(sessionStarts, sessionRaces, shortcutRange),
+    [sessionStarts, sessionRaces, shortcutRange],
+  )
+  const contextualWindSegments = useMemo(
+    () => projectWindSegments(windSegments, sessionRaceContexts, primaryTrackGaps),
+    [windSegments, sessionRaceContexts, primaryTrackGaps],
+  )
   const analysisWindowShortcuts = useMemo(
-    () => buildAnalysisWindowShortcuts(sessionStarts, sessionRaces, windSegments, shortcutRange, primaryActivityId),
-    [sessionStarts, sessionRaces, windSegments, shortcutRange, primaryActivityId],
+    () => buildAnalysisWindowShortcuts(sessionStarts, sessionRaceContexts, contextualWindSegments, shortcutRange, primaryActivityId),
+    [sessionStarts, sessionRaceContexts, contextualWindSegments, shortcutRange, primaryActivityId],
   )
   const shortcut = useAnalysisWindowShortcut(analysisWindowShortcuts, analysisWindow, coveragePending)
   const scopedWindSegments = useMemo(
-    () => windSegmentListScope === null ? [] : windSegments.filter((segment) => (
-      segment.start < windSegmentListScope.end && segment.end > windSegmentListScope.start
-    )),
-    [windSegmentListScope, windSegments],
+    () => contextualWindSegments.filter((segment) => contextualSegmentOverlapsScope(segment, windSegmentListScope)),
+    [windSegmentListScope, contextualWindSegments],
   )
   // Isolated C column (#192.3 option C): remove this memo and its prop to drop the column.
   const comparisonSegmentClassifications = useMemo(
@@ -1320,16 +1327,17 @@ export function SessionViewer({
       selectStartFromSummary(option.start)
       return
     }
-    commitExternalAnalysisWindowRange(option.kind === 'race' ? option.race.window : option.window)
+    commitExternalAnalysisWindowRange(option.kind === 'race' ? option.race.window! : option.window)
     shortcut.select(option)
     if (option.kind === 'race') selectSessionStart({ time: option.race.startTime }, option.window)
   }
 
-  function selectWindSegmentFromList(range: AnalysisWindowRange) {
+  function selectWindSegmentFromList(range: AnalysisWindowRange, segmentId?: string) {
     const committed = commitAnalysisWindowRange(range)
     if (committed === null) return
-    shortcut.select(analysisWindowShortcuts.find((option) => option.kind === 'windSegment'
-      && sameAnalysisWindow(option.window, committed)) ?? null)
+    shortcut.select(analysisWindowShortcuts.find((option) => (option.kind === 'windSegment' || option.kind === 'leg')
+      && sameAnalysisWindow(option.window, committed)
+      && (option.kind !== 'leg' || option.segment.id === segmentId)) ?? null)
   }
 
   function openSharePanel() {
@@ -1614,8 +1622,8 @@ export function SessionViewer({
           primaryProgress={primaryWindProgress}
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
           segments={scopedWindSegments}
-          sessionRaces={sessionRaces}
           analysisWindow={analysisWindow}
+          availableRange={availableRange}
           onSegmentSelect={selectWindSegmentFromList}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
           comparisonSegmentClassifications={comparisonSegmentClassifications}

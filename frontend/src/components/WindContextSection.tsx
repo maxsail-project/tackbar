@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import { WIND_CONTEXT_CONFIG } from '../config/windContext'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
-import type { InferredSessionRace } from '../utils/sessionRaces'
 import type { TwdReference } from '../utils/twdReference'
 import { formatTwdDegrees, type TwdPresentation } from '../utils/twdPresentation'
 import {
@@ -41,9 +40,9 @@ interface WindContextSectionProps {
   comparisonProgress?: WindProgress
   /** Whole P segments in the retained external Analysis Window scope (#291 D1, D4). */
   segments?: WindSegment[]
-  sessionRaces?: InferredSessionRace[]
   analysisWindow?: AnalysisWindowRange | null
-  onSegmentSelect?: (range: AnalysisWindowRange) => void
+  availableRange?: AnalysisWindowRange | null
+  onSegmentSelect?: (range: AnalysisWindowRange, segmentId?: string) => void
   /** Changing this (the Primary Activity) resets the segment filter to All. */
   filterResetKey?: string
   comparisonSegmentClassifications?: WindWindowClassification[]
@@ -176,8 +175,8 @@ export default function WindContextSection({
   primaryProgress,
   comparisonProgress,
   segments = [],
-  sessionRaces = [],
   analysisWindow = null,
+  availableRange = null,
   onSegmentSelect = () => undefined,
   filterResetKey = '',
   comparisonSegmentClassifications,
@@ -265,8 +264,8 @@ export default function WindContextSection({
         </p>}
         <WindSegmentsList
           segments={segments}
-          sessionRaces={sessionRaces}
           analysisWindow={analysisWindow}
+          availableRange={availableRange}
           onSegmentSelect={onSegmentSelect}
           filterResetKey={filterResetKey}
           comparisonSegmentClassifications={comparisonSegmentClassifications}

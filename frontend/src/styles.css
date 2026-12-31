@@ -4029,10 +4029,11 @@ input:focus-visible {
 }
 .wind-segments__segment-column {
   width: 1%;
-  min-width: 104px;
+  min-width: 60px;
   white-space: nowrap;
   text-align: left;
 }
+.wind-segments__provenance { display: block; color: #70838a; font-size: 0.65rem; font-weight: 400; }
 .wind-segments__row { cursor: pointer; }
 .wind-segments__row td { vertical-align: middle; }
 .wind-segments__button {

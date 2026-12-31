@@ -3,7 +3,7 @@ import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commitSessionTimelineWindow, reconcileAnalysisWindow, type AnalysisWindowRange } from '../utils/analysisWindow'
-import { inferSessionRaces, type InferredSessionRace } from '../utils/sessionRaces'
+import { inferSessionRaces, recordedRaceContext, type InferredSessionRace } from '../utils/sessionRaces'
 import { PAIRED_RACE_ACTIVITIES, raceFixtureTime } from '../utils/sessionRaceTestFixtures'
 import { inferSessionStarts } from '../utils/sessionStarts'
 import AnalysisWindow from './AnalysisWindow'
@@ -43,7 +43,7 @@ function Harness({ races, onRangeChange }: { races: InferredSessionRace[], onRan
   const [analysisWindow, setAnalysisWindow] = useState<AnalysisWindowRange>(AVAILABLE)
   const [availableRange, setAvailableRange] = useState(AVAILABLE)
   const [raceList, setRaceList] = useState(races)
-  const options = buildAnalysisWindowShortcuts([], raceList, [], availableRange, 'p')
+  const options = buildAnalysisWindowShortcuts([], raceList.map((race) => recordedRaceContext(race)), [], availableRange, 'p')
   const shortcut = useAnalysisWindowShortcut(options, analysisWindow)
   const commit = (requested: AnalysisWindowRange) => {
     shortcut.select(null)
@@ -75,7 +75,7 @@ function Harness({ races, onRangeChange }: { races: InferredSessionRace[], onRan
       shortcuts={options}
       selectedShortcut={shortcut.selected}
       onShortcutSelect={(option) => {
-        commit(option.kind === 'race' ? option.race.window : option.window)
+        commit(option.kind === 'race' ? option.race.window! : option.window)
         shortcut.select(option)
       }}
       replay={{ playbackTime: AVAILABLE.start, isPlaying: false, speed: 5, onTogglePlayback: vi.fn(), onSpeedChange: vi.fn() }}
@@ -110,8 +110,8 @@ describe('Analysis Window Race control (#220)', () => {
     expect(raceSelect()).toBeNull()
     expect(container.querySelector('.analysis-window__heading--shortcuts')).toBeNull()
     const outside = { ...RACES[0], window: { start: raceFixtureTime(200), end: raceFixtureTime(230) } }
-    expect(resolveAnalysisWindowRaceOptions([outside], AVAILABLE)).toEqual([])
-    expect(resolveAnalysisWindowRaceOptions(RACES, null)).toEqual([])
+    expect(resolveAnalysisWindowRaceOptions([recordedRaceContext(outside)], AVAILABLE)).toEqual([])
+    expect(resolveAnalysisWindowRaceOptions(RACES.map((race) => recordedRaceContext(race)), null)).toEqual([])
   })
 
   it('offers only All and R1…RN, unlabelled, immediately left of the speed select', async () => {

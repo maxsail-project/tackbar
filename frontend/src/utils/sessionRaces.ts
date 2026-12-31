@@ -57,3 +57,58 @@ export function inferSessionRaces(
     }]
   })
 }
+
+export type RaceEndSource = 'timer' | 'course' | 'next-start-minus-ten' | 'next-start' | 'available-range'
+
+/** Start-based analytical context (#39/#303); an upper bound is never an asserted finish. */
+export interface SessionRaceContext {
+  label: string
+  startTime: number
+  endTime: number | null
+  endSource: RaceEndSource
+  provisional: boolean
+  window: AnalysisWindowRange | null
+}
+
+export function recordedRaceContext(race: InferredSessionRace, endSource: 'timer' | 'course' = 'timer'): SessionRaceContext {
+  return { ...race, endSource, provisional: false }
+}
+
+/** Reuse the existing recorded/Admin pairing; add only the approved missing-end fallback. */
+export function buildSessionRaceContexts(
+  starts: readonly { label: string, time: number, courseEndTime?: number | null }[],
+  recordedRaces: readonly InferredSessionRace[],
+  availableRange: AnalysisWindowRange | null,
+): SessionRaceContext[] {
+  const ordered = [...starts].sort((a, b) => a.time - b.time)
+  return ordered.map((start, index) => {
+    const recorded = recordedRaces.find((race) => race.startTime === start.time)
+    if (recorded) return recordedRaceContext(recorded, start.courseEndTime != null ? 'course' : 'timer')
+    const next = ordered[index + 1]
+    const longInterval = next !== undefined && next.time - start.time > 600_000
+    const endTime = next === undefined ? availableRange?.end ?? null
+      : next.time - (longInterval ? 600_000 : 0)
+    return {
+      label: start.label.replace(/^S/, 'R'), startTime: start.time, endTime,
+      endSource: next === undefined ? 'available-range' : longInterval ? 'next-start-minus-ten' : 'next-start',
+      provisional: true,
+      window: endTime === null ? null : {
+        start: start.time - SESSION_RACE_SETTINGS.preStartMarginSeconds * 1_000, end: endTime,
+      },
+    }
+  })
+}
+
+export function raceContextIdentity(race: SessionRaceContext) {
+  return `${race.label}:${race.startTime}:${race.endTime}:${race.endSource}`
+}
+
+export function raceEndDescription(race: SessionRaceContext) {
+  switch (race.endSource) {
+    case 'timer': return 'recorded timer end is approximate, not a verified finish'
+    case 'course': return 'Admin Race End, not a verified finish'
+    case 'next-start-minus-ten': return 'provisional end at next Start minus 10 minutes, finish unknown'
+    case 'next-start': return 'provisional end at next Start, finish unknown'
+    case 'available-range': return 'provisional end at available P/C range end, finish unknown'
+  }
+}

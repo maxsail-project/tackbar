@@ -194,9 +194,7 @@ describe('unified Analysis Window navigation (#303.1)', () => {
   })
 
   it.each(['original', 'temporary'] as const)('uses full-range WS fallback and preserves distinct header/list scope on %s access', async (accessKind) => {
-    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [{
-      activity_id: 'a', race_timer_events: [{ timestamp: new Date(at(GUN_1)).toISOString(), event_type: 3 }], line_positions: [],
-    }] })
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [] })
     vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
       activity_id: activityId,
       samples: Array.from({ length: 901 }, (_, second) => ({
@@ -206,9 +204,9 @@ describe('unified Analysis Window navigation (#303.1)', () => {
       })),
     }))
     await mountViewer(accessKind)
-    expect(labels()).toEqual(['All', 'S1']) // No Race End and no TWD.
+    expect(shortcuts()).toBeNull() // No Start and no TWD.
     await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
-    const fullLabels = ['All', 'WS1 - Upwind', 'WS2 - Reaching', 'S1', 'WS3 - Downwind', 'WS4 - Unclassified']
+    const fullLabels = ['All', 'WS1 - Up ≈5m', 'WS2 - Reach ≈5m', 'WS3 - Down ≈5m', 'WS4 - Other']
     expect(labels()).toEqual(fullLabels)
     expect(closedPanels()).toBe(true)
     // Panel row navigation retains the population and filter, and synchronizes the header.
@@ -233,12 +231,97 @@ describe('unified Analysis Window navigation (#303.1)', () => {
     // Losing the reference removes WS evidence, without moving the actual window or restoring a stale choice.
     await click('[data-wind-twd-value]')
     await click('[aria-label="Reset TWD to automatic"]')
-    expect(labels()).toEqual(['All', 'Custom', 'S1'])
-    expect(raceValue()).toBe('custom')
+    expect(shortcuts()).toBeNull()
     expect(windowTimes()).toEqual(['10:14:40', '10:15:00'])
     await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
     expect(raceValue()).toBe('custom')
-    expect(labels()).toContain('WS4 - Unclassified')
+    expect(labels()).toContain('WS4 - Other')
+  })
+
+  it.each(['original', 'temporary'] as const)('shares provisional Legs between selector and list without a recorded end on %s access', async (accessKind) => {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [{
+      activity_id: 'a', race_timer_events: [GUN_1, GUN_2].map((second) => ({
+        timestamp: new Date(at(second)).toISOString(), event_type: 3,
+      })), line_positions: [],
+    }] })
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId,
+      samples: Array.from({ length: 901 }, (_, second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second), dist: 1, sog: 5,
+        cog: second < 300 ? 0 : second < 600 ? 90 : second < 880 ? 180 : 0,
+        hdg: null, heel: null, trim: null,
+      })),
+    }))
+    await mountViewer(accessKind)
+    expect(labels()).toEqual(['All', 'S1', 'R1 · provisional', 'S2', 'R2 · provisional'])
+    // Missing-end bounds must not become a recorded short-race duration in Start Analysis.
+    await choose('Analysis window shortcut', 'S2')
+    expect(container.querySelector('[data-start-selected-header]')!.textContent).not.toContain('Ends +')
+    await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
+    const values = () => [...shortcuts().options].map((option) => option.value)
+    expect(values()).toEqual(['all', 'S1', 'R1', 'R1 - Leg 1', 'R1 - Leg 2', 'S2', 'R2', 'R2 - Leg 1'])
+    expect(labels()).toContain('R1 - Leg 2 · Down ≈3m · provisional')
+    await choose('Playback speed', '10')
+    await choose('Analysis window shortcut', 'R1 - Leg 2')
+    expect(closedPanels()).toBe(true)
+    expect(windowTimes()).toEqual(['10:10:00', '10:13:20'])
+    expect(playButton().getAttribute('aria-pressed')).toBe('false')
+    expect(map.playbackTime).toBeGreaterThanOrEqual(at(600))
+    expect(map.playbackTime).toBeLessThanOrEqual(at(800))
+    await choose('Compare', 'b')
+    expect(raceValue()).toBe('R1 - Leg 2')
+    expect(windowTimes()).toEqual(['10:10:00', '10:13:20'])
+    await click('#analysis-points-button')
+    expect(container.querySelector('[data-estimated-legs-note]')!.textContent).toContain('provisional end at next Start')
+    expect(container.querySelector('[data-estimated-leg="2"] .wind-segments__race-column')!.textContent).toBe('R1 · L2')
+    expect(container.querySelector('[data-wind-segment-comparison]')!.textContent).toBe('Downwind')
+    await choose('Analysis window shortcut', 'all')
+    const fullCount = container.querySelectorAll('[data-wind-segment]').length
+    expect(fullCount).toBe(6)
+    await click('[data-wind-segment-filter="reaching"]')
+    const legRow = [...container.querySelectorAll<HTMLTableRowElement>('[data-estimated-leg="1"]')]
+      .find((row) => row.querySelector('.wind-segments__race-column')!.textContent === 'R1 · L1')!
+    await act(async () => legRow.querySelector<HTMLButtonElement>('button')!.click())
+    expect(raceValue()).toBe('R1 - Leg 1')
+    expect(windowTimes()).toEqual(['10:06:40', '10:10:00'])
+    expect(container.querySelector('[data-wind-segment-filter="all"]')!.textContent).toBe(`All ${fullCount}`)
+    expect(container.querySelector('[data-wind-segment-filter="reaching"]')!.getAttribute('aria-pressed')).toBe('true')
+    await click('[data-wind-segment-filter="unclassified"]')
+    await click('[data-wind-segment="unclassified"] button')
+    expect(raceValue()).toBe('custom') // Unclassified remains unnumbered and selectable in the mixed list.
+    expect(windowTimes()).toEqual(['10:14:40', '10:15:00'])
+    expect(container.querySelector('[data-wind-segment="unclassified"] .wind-segments__race-column')!.textContent).toBe('R2')
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Playback speed"]')!.value).toBe('10')
+  })
+
+  it.each(['original', 'temporary'] as const)('retains a grouped Leg and its GPS gap, excluding gap-only external list scope on %s access', async (accessKind) => {
+    recorded.a = recorded.b = (second) => second < 450 || second > 470
+    await mountViewer(accessKind)
+    await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
+    await choose('Analysis window shortcut', 'R1 - Leg 1')
+    expect(windowTimes()).toEqual(['10:06:40', '10:08:20'])
+    await click('#analysis-points-button')
+    expect(container.querySelectorAll('[data-estimated-leg]')).toHaveLength(1)
+    expect(container.querySelector('[data-estimated-leg="1"] button')!.getAttribute('aria-label')).toContain('includes GPS gap')
+    expect(container.querySelector('.wind-segments__provenance')!.textContent).toBe('gap')
+    expect(container.querySelector('.analysis-window__gap-notice')!.textContent).toContain('No GPS data')
+    const timeline = container.querySelector<HTMLDivElement>('.analysis-window__timeline')!
+    Object.assign(timeline, {
+      getBoundingClientRect: () => ({ left: 0, right: 100 }),
+      setPointerCapture: vi.fn(), hasPointerCapture: () => true,
+    })
+    // In the 400–500s Leg, 450–460s lies wholly inside the canonical gap.
+    for (const [type, clientX] of [['pointerdown', 50], ['pointermove', 60], ['pointerup', 60]] as const) {
+      const event = new Event(type, { bubbles: true })
+      Object.assign(event, { isPrimary: true, pointerType: 'touch', button: 0, pointerId: 1, clientX })
+      await act(async () => timeline.dispatchEvent(event))
+    }
+    expect(raceValue()).toBe('custom')
+    expect(container.querySelectorAll('[data-wind-segment]')).toHaveLength(0)
+    expect(windowTimes()).toEqual(['10:07:30', '10:07:40'])
+    await choose('Analysis window shortcut', 'R1 - Leg 1')
+    expect(windowTimes()).toEqual(['10:06:40', '10:08:20'])
+    expect(container.querySelector('[data-estimated-leg="1"] button')!.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('omits the selector without shortcut evidence, while Reset remains available', async () => {

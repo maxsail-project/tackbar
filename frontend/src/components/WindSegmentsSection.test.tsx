@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
+import { projectWindSegments } from '../utils/contextualWindSegments'
+import { recordedRaceContext } from '../utils/sessionRaces'
 import type { WindSegment } from '../utils/windSegments'
 import WindSegmentsList, { formatWindSegmentCount } from './WindSegmentsSection'
 
@@ -30,12 +32,12 @@ describe('WindSegmentsList', () => {
       segments={segments} analysisWindow={{ start: t0, end: t0 + 820_000 }} onSegmentSelect={vi.fn()} filterResetKey="a"
     />)
     const content = text(markup)
-    expect(content).toContain('P Time (UTC) Duration Race')
-    expect(content).toContain('Unclassified 11:30:00–11:35:00 5m00s')
-    expect(content).toContain('Upwind 11:35:00–11:41:10 6m10s')
-    expect(content).toContain('Reaching 11:41:55–11:43:40 1m45s')
-    // Table labels keep the full type names; the compact filter labels are separate.
-    expect(text(markup.slice(markup.indexOf('<table')))).not.toMatch(/Pre-start|Reach |Other|partial/)
+    expect(content).toContain('P Time (UTC) Duration Race / Leg')
+    expect(content).toContain('Other 11:30:00–11:35:00 5m00s')
+    expect(content).toContain('Up 11:35:00–11:41:10 6m10s')
+    expect(content).toContain('Reach 11:41:55–11:43:40 1m45s')
+    // Compact visible types retain full names in the row buttons.
+    expect(text(markup.slice(markup.indexOf('<table')))).not.toMatch(/Pre-start|partial/)
     expect(markup.match(/wind-segments__row--secondary/g)).toHaveLength(2)
     const highlighted = renderToStaticMarkup(<WindSegmentsList
       segments={segments} analysisWindow={{ start: t0 + 300_000, end: t0 + 670_000 }} onSegmentSelect={vi.fn()} filterResetKey="a"
@@ -53,10 +55,10 @@ describe('WindSegmentsList', () => {
       comparisonSegmentClassifications={['unavailable', 'upwind', 'mixed', 'reaching']}
     />)
     const content = text(markup)
-    expect(content).toContain('P Time (UTC) Duration Race C')
-    expect(content).toContain('Unclassified 11:30:00–11:35:00 5m00s — Unavailable')
-    expect(content).toContain('Upwind 11:35:00–11:41:10 6m10s — Upwind')
-    expect(content).toContain('Unclassified 11:41:10–11:41:55 45s — Mixed')
+    expect(content).toContain('P Time (UTC) Duration Race / Leg C')
+    expect(content).toContain('Other 11:30:00–11:35:00 5m00s — Unavailable')
+    expect(content).toContain('Up 11:35:00–11:41:10 6m10s — Upwind')
+    expect(content).toContain('Other 11:41:10–11:41:55 45s — Mixed')
     expect(markup.match(/data-wind-segment-comparison/g)).toHaveLength(4)
   })
 
@@ -87,16 +89,34 @@ describe('WindSegmentsList', () => {
     const races = [{ label: 'R2', startTime: t0 + 300_000, endTime: t0 + 715_000,
       window: { start: t0, end: t0 + 715_000 } }]
     const render = (window: AnalysisWindowRange) => renderToStaticMarkup(<WindSegmentsList
-      segments={segments} analysisWindow={window} sessionRaces={races}
+      segments={projectWindSegments(segments, races.map((race) => recordedRaceContext(race)), [])} analysisWindow={window}
       onSegmentSelect={vi.fn()} filterResetKey="a"
     />)
     for (const window of [{ start: t0, end: t0 + 820_000 }, { start: t0 + 300_000, end: t0 + 670_000 }]) {
       const markup = render(window)
-      expect(markup).toContain('>Race</th>')
-      expect(text(markup)).toContain('Unclassified 11:30:00–11:35:00 5m00s R2')
-      expect(text(markup)).toContain('Upwind 11:35:00–11:41:10 6m10s R2')
-      expect(text(markup)).toContain('Reaching 11:41:55–11:43:40 1m45s —')
+      expect(markup).toContain('>Race / Leg</th>')
+      expect(text(markup)).toContain('Other 11:30:00–11:35:00 5m00s —')
+      expect(text(markup)).toContain('Up 11:35:00–11:41:10 6m10s R2 · L1')
+      expect(text(markup)).toContain('Reach 11:41:55–11:43:40 1m45s —')
     }
+  })
+
+  it('distinguishes contextual clipping from partial and highlights the shared minimum-duration commit', () => {
+    const source = [{ kind: 'upwind' as const, start: t0, end: t0 + 300_000 }]
+    const race = recordedRaceContext({ label: 'R1', startTime: t0 + 100_000, endTime: t0 + 100_500,
+      window: { start: t0 - 200_000, end: t0 + 100_500 } })
+    const projected = projectWindSegments(source, [race], [])
+    const markup = renderToStaticMarkup(<WindSegmentsList
+      segments={projected.filter((segment) => segment.legNumber === 1)}
+      availableRange={{ start: t0, end: t0 + 300_000 }}
+      analysisWindow={{ start: t0 + 100_000, end: t0 + 101_000 }}
+      onSegmentSelect={vi.fn()} filterResetKey="p"
+    />)
+    expect(markup).toContain('aria-pressed="true"')
+    expect(markup).toContain('R1 estimated Leg 1, Upwind')
+    expect(markup).toContain('clipped from source Wind Segment')
+    expect(markup).not.toContain('partly outside the current window')
+    expect(markup).not.toContain('wind-segments__partial')
   })
 
   it('selects a segment from its row button', async () => {
