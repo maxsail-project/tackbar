@@ -2,6 +2,66 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.41 Californian
+
+### English
+
+Navigate the shared sailing debrief by Start, Race and estimated wind-relative Leg from one Analysis Window selector.
+
+### Added
+
+* Estimated Race Legs contextualize existing Primary Wind Segments inside each recognized Start's Race interval. One projection supplies both the selector and Points of Sail, with chronological per-Race Leg numbers, compact Up / Reach / Down / Other labels and approximate whole-minute durations for intervals of at least one minute. Unclassified intervals stay selectable and unnumbered in the list; outside Race contexts, Wind Segments remain available there.
+* Existing recorded/Admin Race Ends take precedence. Without one, the provisional upper bound is the next Start minus ten minutes when Starts are more than ten minutes apart, the next Start otherwise, or the available P/C range end for the last Start. Provisional bounds and end-source uncertainty are disclosed.
+
+### Changed
+
+* One synchronized selector offers All, eligible Starts, Races and numbered Legs; without a recognized Start it offers existing Wind Segment shortcuts. Race navigation retains its five-minute pre-start margin. Header and panel actions use the same GPS/UTC window for P/C, replay and Fleet, with Custom for an interval without a valid explicit shortcut.
+* Changing or resetting TWD while a numbered Leg is explicitly selected follows the new numbered Leg in the same Race with the greatest positive elapsed-UTC overlap; ties choose the earliest. Its new bounds are applied through shared navigation. Without a match, the previous window remains Custom; later wind changes do not infer a Leg from Custom.
+
+### Limitations
+
+Legs are estimated wind-sector evidence, not official course legs, mark passages or finish crossings. Recorded timer ends can be late; provisional bounds are not actual finishes. Same-sector fragments may share one Leg across an existing GPS gap, retaining fragment and gap provenance without reconstructing samples. Detection, metric-specific gap rules, backend, consent and persistence are unchanged. Broader Viewer redesign and manual trimming are outside this release.
+
+### Issues
+
+- [#39](https://github.com/maxsail-project/tackbar/issues/39) — [#39] Contextualize Wind Segments as estimated Race Legs
+- [#303](https://github.com/maxsail-project/tackbar/issues/303) — [#303] Present estimated Race Legs in Points of Sail
+
+### Validation
+
+Both completed Issues record independent review and owner manual PASS after the TWD continuity correction; the acceptance report does not enumerate every manually exercised scenario. The earlier contextual-Leg implementation report records 247 focused tests, 1,777 frontend tests passed (4 skipped), typecheck and production build. [Exact delivered main CI](https://github.com/maxsail-project/tackbar/actions/runs/53009596954) for `a21c7f8` passed release-automation, backend and frontend tests, typecheck, SonarQube Scan and production build. Documentation-only preparation checked accepted-Issue containment, current specifications, bilingual consistency, exact release-body correspondence, artifact absence and the intended diff; no product regression suite was rerun locally.
+
+---
+
+### Español
+
+Navega por el debriefing compartido por Start, Race y Leg estimado relativo al viento desde un único selector de Analysis Window.
+
+### Añadido
+
+* Los Legs de regata estimados contextualizan los Wind Segments existentes de Primary dentro del intervalo Race de cada Start reconocida. Una sola proyección alimenta el selector y Points of Sail, con numeración cronológica por Race, etiquetas compactas Up / Reach / Down / Other y duración aproximada en minutos enteros para intervalos de al menos un minuto. Los intervalos Unclassified siguen siendo seleccionables y no numerados en la lista; fuera del contexto Race se mantienen los Wind Segments.
+* Los Race Ends existentes registrados o de Admin tienen prioridad. Sin uno, el límite superior provisional es la siguiente Start menos diez minutos cuando las salidas están separadas por más de diez minutos, la siguiente Start en los demás casos o el final del rango disponible P/C para la última Start. Se explicitan los límites provisionales y la incertidumbre de su procedencia.
+
+### Cambiado
+
+* Un selector sincronizado ofrece All, Starts y Races elegibles y Legs numerados; sin una Start reconocida ofrece accesos a los Wind Segments existentes. La navegación Race conserva cinco minutos previos a la salida. Las acciones de cabecera y panel usan la misma ventana GPS/UTC para P/C, replay y Fleet, con Custom para intervalos sin un acceso explícito válido.
+* Al cambiar o restablecer TWD con un Leg numerado seleccionado explícitamente, se sigue el nuevo Leg numerado de la misma Race con mayor solapamiento positivo de tiempo UTC; en caso de empate, el primero cronológicamente. Sus nuevos límites se aplican mediante la navegación compartida. Sin coincidencia, se conserva la ventana anterior como Custom; los cambios posteriores de viento no infieren un Leg desde Custom.
+
+### Limitaciones
+
+Los Legs son evidencia estimada de sectores de viento, no tramos oficiales del recorrido, pasos por baliza ni cruces de llegada. Los finales de temporizador pueden ser tardíos; los límites provisionales no son llegadas reales. Fragmentos del mismo sector pueden compartir un Leg a través de un gap GPS existente, conservando la procedencia de fragmentos y gaps sin reconstruir muestras. No cambian la detección, las reglas de gaps de cada métrica, el backend, el consentimiento ni la persistencia. El rediseño amplio del Viewer y el recorte manual quedan fuera de esta release.
+
+### Issues
+
+- [#39](https://github.com/maxsail-project/tackbar/issues/39) — [#39] Contextualize Wind Segments as estimated Race Legs
+- [#303](https://github.com/maxsail-project/tackbar/issues/303) — [#303] Present estimated Race Legs in Points of Sail
+
+### Validación
+
+Ambos Issues completados registran revisión independiente y PASS manual del propietario tras la corrección de continuidad con TWD; el informe no enumera todos los escenarios ejercitados manualmente. El informe previo de implementación de Legs recoge 247 pruebas focalizadas, 1.777 pruebas frontend superadas (4 omitidas), typecheck y build de producción. La [CI del main entregado exacto](https://github.com/maxsail-project/tackbar/actions/runs/53009596954) para `a21c7f8` superó las pruebas de automatización de releases, backend y frontend, typecheck, SonarQube Scan y build de producción. La preparación documental comprobó la inclusión de Issues aceptados, las especificaciones actuales, la coherencia bilingüe, la correspondencia exacta del cuerpo de release, la ausencia de artefactos y el diff previsto; no se repitió la regresión del producto en local.
+
+---
+
 ## v0.7.40 Californian — friends to be friends
 
 ### English

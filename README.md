@@ -153,8 +153,10 @@ The Viewer offers:
 
 * comparison of one or two Activities over a shared GPS/UTC Analysis Window,
   with synchronized replay on the map;
-* race shortcuts from available Vakaros timing or an attached course to focus
-  that shared window, including a five-minute pre-start margin;
+* one Analysis Window selector for Starts, Races and estimated wind-relative
+  Race Legs, synchronized with Points of Sail; Race windows retain a five-minute
+  pre-start margin, missing ends use disclosed provisional bounds, and sailing
+  without a recognized Start retains Wind Segment shortcuts;
 * Start Analysis from inferred timer starts or an Admin-reviewed course gun,
   with a compact Start selector, recorded SOG at the gun and its change over
   the preceding 15 seconds; line-crossing readings appear when a line exists;
@@ -463,9 +465,10 @@ El Viewer ofrece:
 
 * comparación de una o dos Activities sobre una Analysis Window GPS/UTC
   compartida, con replay sincronizado en el mapa;
-* accesos directos a carreras a partir de los tiempos disponibles de Vakaros
-  o de un recorrido asociado para centrar esa ventana, incluidos cinco minutos
-  previos a la salida;
+* un selector de Analysis Window para Starts, Races y Legs estimados relativos
+  al viento, sincronizado con Points of Sail; las ventanas Race conservan cinco
+  minutos previos a la salida, los finales ausentes usan límites provisionales
+  explícitos y, sin una Start reconocida, se mantienen los accesos a Wind Segments;
 * Start Analysis a partir de salidas inferidas del temporizador o de la hora
   de salida de un recorrido revisado en Admin, con un selector compacto,
   SOG registrada en el gun y su cambio durante los 15 segundos previos;
