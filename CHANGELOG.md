@@ -2,7 +2,7 @@
 
 All notable changes to TackBar will be documented in this file.
 
-## v0.7.41 Californian
+## v0.7.41 Californian — Find your leg
 
 ### English
 
