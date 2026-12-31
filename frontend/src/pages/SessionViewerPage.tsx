@@ -1,4 +1,5 @@
 import TackBarBrand from '../components/TackBarBrand'
+import FleetAnalysisSection from '../components/FleetAnalysisSection'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useParams } from 'react-router-dom'
 import {
@@ -232,6 +233,7 @@ function useContextualActivityTracks(
 ) {
   const activityIdsKey = activityIds.join('\u0000')
   const [tracks, setTracks] = useState<Map<string, ActivityTrack>>(new Map())
+  const [unavailable, setUnavailable] = useState<Map<string, 'not-found' | 'error'>>(new Map())
 
   useEffect(() => {
     const controllers: AbortController[] = []
@@ -244,18 +246,26 @@ function useContextualActivityTracks(
       if (cachedTrack) cachedTracks.set(activityId, cachedTrack)
     })
     setTracks(cachedTracks)
+    setUnavailable(new Map())
 
     requestedIds.forEach((activityId) => {
       if (cachedTracks.has(activityId)) return
       const controller = new AbortController()
       controllers.push(controller)
       getActivityTrackForAccess(access, activityId, controller.signal).then((track) => {
-        if (!isCurrent || track.activity_id !== activityId) return
+        if (!isCurrent) return
+        if (track.activity_id !== activityId) {
+          setUnavailable((current) => new Map(current).set(activityId, 'error'))
+          return
+        }
         cache.set(activityId, track)
         setTracks((current) => new Map(current).set(activityId, track))
       }).catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return
-        if (isCurrent) onAccessError(error)
+        if (isCurrent) {
+          onAccessError(error)
+          setUnavailable((current) => new Map(current).set(activityId, error instanceof ActivityTrackNotFoundError ? 'not-found' : 'error'))
+        }
         // Fleet context is optional; an unavailable track must not break the debrief.
       })
     })
@@ -266,7 +276,7 @@ function useContextualActivityTracks(
     }
   }, [access.kind, access.token, activityIdsKey, cache, onAccessError])
 
-  return tracks
+  return { tracks, unavailable }
 }
 
 export function promoteContextualActivityToComparison(
@@ -620,7 +630,7 @@ export function SessionViewer({
   const [selectedMetric, setSelectedMetric] = useState<ViewerMetricView>(
     DEFAULT_VIEWER_METRIC_VIEW,
   )
-  const [openAnalysisPanel, setOpenAnalysisPanel] = useState<'start' | 'maneuvers' | 'points' | null>(null)
+  const [openAnalysisPanel, setOpenAnalysisPanel] = useState<'start' | 'maneuvers' | 'points' | 'fleet' | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [manualTwdDegrees, setManualTwdDegrees] = useState<number | null>(null)
   const [manualTwsKnots, setManualTwsKnots] = useState<string | null>(null)
@@ -652,12 +662,13 @@ export function SessionViewer({
       .map((activity) => activity.id),
     [comparisonActivityId, primaryActivityId, session.activities],
   )
-  const contextualTracks = useContextualActivityTracks(
+  const contextualTrackState = useContextualActivityTracks(
     access,
     contextualActivityIds,
     trackCache,
     onAccessError,
   )
+  const contextualTracks = contextualTrackState.tracks
 
   const primaryActivity = session.activities.find(
     (activity) => activity.id === primaryActivityId,
@@ -1014,6 +1025,14 @@ export function SessionViewer({
     if (comparisonTrack && comparisonActivityId) tracks.set(comparisonActivityId, comparisonTrack)
     return tracks
   }, [comparisonActivityId, comparisonTrack, contextualTracks, primaryActivityId, primaryTrack])
+  const fleetTracks = useMemo(() => {
+    const tracks = new Map<string, ActivityTrack>()
+    for (const { id } of session.activities) {
+      const track = contextualTracks.get(id) ?? trackCache.get(id)
+      if (track) tracks.set(id, track)
+    }
+    return tracks
+  }, [contextualTracks, session.activities, primaryTrack, comparisonTrack, trackCache])
   // Full canonical tracks (as Summary uses) let the last in-window sample represent
   // its real interval to the next sample, clipped at the window end.
   const primaryWindContext = useMemo(
@@ -1508,6 +1527,7 @@ export function SessionViewer({
             { key: 'maneuvers' as const, label: 'Maneuvers' },
             ...(effectiveTwd !== null && twdPresentation.displayDegrees !== null
               ? [{ key: 'points' as const, label: 'Points of Sail' }] : []),
+            { key: 'fleet' as const, label: 'Fleet' },
           ]).map(({ key, label }) => (
             <button key={key} id={`analysis-${key}-button`} type="button"
               className={openAnalysisPanel === key ? 'is-active' : ''}
@@ -1570,6 +1590,15 @@ export function SessionViewer({
           twdPresentation={twdPresentation}
         />
       )}
+      {analysisWindow !== null && <FleetAnalysisSection
+        expanded={openAnalysisPanel === 'fleet'} activities={session.activities} tracks={fleetTracks}
+        unavailable={contextualTrackState.unavailable} primaryId={primaryActivityId} comparisonId={comparisonActivityId}
+        primaryStatus={fleetTracks.has(primaryActivityId) ? 'ready' : primaryTrackState.activityId === primaryActivityId ? primaryTrackState.status : 'loading'}
+        comparisonStatus={comparisonActivityId && fleetTracks.has(comparisonActivityId) ? 'ready' : comparisonTrackState.activityId === comparisonActivityId ? comparisonTrackState.status : 'loading'}
+        window={analysisWindow} availableRange={availableRange} playbackTime={playbackTime} playing={isPlaying}
+        coveragePending={coveragePending}
+        effectiveTwd={effectiveTwd} twdReference={twdReference} twdPresentation={twdPresentation}
+        onTwdStep={stepTwd} onTwdReset={resetTwd} onCompare={compareContextualActivity} />}
       <ComparisonTable
         primaryLabel={summaryLabels.get(primaryActivity.id) ?? ''}
         primaryMetrics={primarySummaryMetrics}
