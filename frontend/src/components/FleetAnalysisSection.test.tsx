@@ -224,7 +224,7 @@ describe('Fleet panel', () => {
     expect(container.querySelector('[data-fleet-chart]')!.getAttribute('data-fleet-chart')).toBe('progress')
     expect(order()).toEqual(['a', 'b', 'c'])
     const group = container.querySelector('[aria-label="Fleet chart"]')!
-    for (const [i, kind] of ['progress', 'delta', 'sog', 'distance'].entries()) {
+    for (const [i, kind] of ['progress', 'delta', 'distance', 'sog'].entries()) {
       await act(async () => (group.querySelectorAll('button')[i] as HTMLButtonElement).click())
       expect(container.querySelector('[data-fleet-chart]')!.getAttribute('data-fleet-chart')).toBe(kind)
       expect(order()).toEqual(['a', 'b', 'c'])
@@ -275,9 +275,13 @@ describe('Fleet panel', () => {
     expect(container.querySelector('.fleet-analysis__controls button')!.classList.contains('start-analysis-selector__button')).toBe(true)
     const [progress, performance] = [...container.querySelectorAll('table')]
     expect([...progress.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Boat', 'Upwind (m)', 'Downwind incl. Reach (m)', 'Total (m)', 'Δ vs P (m)'])
-    expect(progress.querySelector('caption')!.textContent).toContain('Progress along the wind axis')
+    expect(progress.querySelector('caption')!.textContent).toBe('Progress (m)')
     expect([...performance.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Boat', 'Distance sailed (m)', 'Avg SOG (kt)'])
-    expect(container.textContent).toContain('not distance sailed')
+    expect(container.querySelector('.fleet-analysis__explain')!.textContent).toBe('Progress measures effective advance on the wind axis; Distance sailed is the real track distance.')
+    expect(container.querySelector('[aria-label="Fleet analysis interval"]')!.previousElementSibling).toBeNull()
+    expect([...container.querySelectorAll('[aria-label="Fleet chart"] > [role="group"]')].map((group) => group.getAttribute('aria-label'))).toEqual(['Progress charts', 'Sailing charts'])
+    expect(performance.querySelector('caption')!.textContent).toBe('Sailing')
+    expect(container.querySelectorAll('tbody .start-fleet__identity').length).toBe(0)
     // Same boats, same P/C/contextual order in both matrices; Compare lives in the first matrix only.
     const order = (table: Element) => [...table.querySelectorAll('tbody tr')].map((r) => r.querySelector('th')!.textContent)
     expect(order(performance)).toEqual(order(progress))

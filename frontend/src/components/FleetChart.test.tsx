@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { FleetActivityResult, FleetProgressDelta, FleetReading } from '../utils/fleetAnalysis'
 import { buildFleetChart, type FleetLoad, type FleetRole, type FleetRow } from '../utils/fleetPresentation'
 import FleetChart from './FleetChart'
@@ -23,6 +23,41 @@ const mount = async (model: ReturnType<typeof buildFleetChart>) => {
 }
 
 describe('FleetChart', () => {
+  it('stagger labels that collide on a narrow plot and removes staggering after resize', async () => {
+    let width = 120
+    let resize: (() => void) | undefined
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const position = parseFloat(this.style.left) || 0
+      const labelWidth = this.classList.contains('fleet-chart__tick-label--middle') ? 32 : 60
+      const left = this.classList.contains('fleet-chart__tick-label')
+        ? width * position / 100 - (this.classList.contains('fleet-chart__tick-label--end') ? labelWidth : this.classList.contains('fleet-chart__tick-label--middle') ? labelWidth / 2 : 0)
+        : 0
+      return { left, right: left + labelWidth, width: this.classList.contains('fleet-chart__axis-plot') ? width : labelWidth, height: 10 } as DOMRect
+    })
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() { /* the initial measurement runs on mount */ }
+      disconnect = disconnect
+    })
+    try {
+      const { container, unmount } = await mount(buildFleetChart('progress', [row('a', 'primary', ok(9000), ok(-3000))]))
+      const labels = [...container.querySelectorAll<HTMLElement>('.fleet-chart__tick-label')]
+      const positions = labels.map((label) => label.style.left)
+      expect(labels.map((label) => label.style.top)).toEqual(['4px', '17px', '17px'])
+      expect(container.querySelector<HTMLElement>('.fleet-chart__axis-plot')!.style.height).toBe('31px')
+      width = 600
+      resize!()
+      expect(labels.map((label) => label.style.top)).toEqual(['4px', '4px', '4px'])
+      expect(labels.map((label) => label.style.left)).toEqual(positions)
+      expect(container.querySelector<HTMLElement>('.fleet-chart__axis-plot')!.style.height).toBe('18px')
+      await unmount()
+      expect(disconnect).toHaveBeenCalledOnce()
+    } finally {
+      bounds.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('positions axis ticks and bar edges with the same coordinates, including negative contributions', async () => {
     const { container, unmount } = await mount(buildFleetChart('progress', [row('a', 'primary', ok(100), ok(-30)), row('b', 'comparison', ok(40), ok(20))]))
     const rects = [...container.querySelectorAll('[data-fleet-chart-row="a"] rect')]

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { ACTIVITY_COLORS } from '../config/activityColors'
 import { PLOT_WIDTH, chartTicks, plotPosition, segmentGeometry, type FleetChartModel } from '../utils/fleetPresentation'
 
@@ -14,12 +14,39 @@ export default function FleetChart({ model }: { model: FleetChartModel }) {
   const anyPartial = model.rows.some((row) => row.partial)
   const hasReference = model.rows.some((row) => row.state === 'reference')
   const zeroVisible = domain.min <= 0 && domain.max >= 0
-  return <figure className="fleet-chart" data-fleet-chart={model.kind}>
-    <figcaption>{model.title}</figcaption>
+  const axisRef = useRef<HTMLDivElement>(null)
+  // Measure actual text rather than assuming a percentage gap will fit every font/plot width.
+  // Only vertical label lanes change; ticks, bars and zero retain their numeric coordinates.
+  useLayoutEffect(() => {
+    const axis = axisRef.current
+    if (!axis) return
+    let active = true
+    const layout = () => {
+      if (!active || axis.getBoundingClientRect().width === 0) return
+      const laneEnds: number[] = []
+      let bottom = 0
+      axis.querySelectorAll<HTMLElement>('.fleet-chart__tick-label').forEach((label) => {
+        const bounds = label.getBoundingClientRect()
+        let lane = laneEnds.findIndex((right) => right + 6 <= bounds.left)
+        if (lane === -1) lane = laneEnds.length
+        laneEnds[lane] = bounds.right
+        const top = 4 + lane * (bounds.height + 3)
+        label.style.top = `${top}px`
+        bottom = Math.max(bottom, top + bounds.height + 4)
+      })
+      axis.style.height = `${bottom}px`
+    }
+    layout()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(layout)
+    observer?.observe(axis)
+    void document.fonts?.ready.then(layout)
+    return () => { active = false; observer?.disconnect() }
+  }, [model.kind, domain.min, domain.max])
+  return <figure className="fleet-chart" data-fleet-chart={model.kind} aria-label={model.title}>
     {(model.legend.length > 0 || anyPartial || hasReference) && <ul className="fleet-chart__legend" aria-label="Legend">
       {model.legend.map((item) => <li key={item.part}><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" className={`fleet-chart__seg fleet-chart__seg--${item.part}`} /></svg> {item.label}</li>)}
-      {model.kind === 'progress' && <li><svg width="14" height="10" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="10" className="fleet-chart__total" /></svg> Total (net)</li>}
-      {anyPartial && <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" className="fleet-chart__seg fleet-chart__seg--partial" style={{ fill: 'transparent' }} /></svg> Dashed: Partial, observed part only</li>}
+      {model.kind === 'progress' && <li><svg width="14" height="10" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="10" className="fleet-chart__total" /></svg> Total</li>}
+      {anyPartial && <li><svg width="14" height="10" aria-hidden="true"><rect width="14" height="10" className="fleet-chart__seg fleet-chart__seg--partial" style={{ fill: 'transparent' }} /></svg> Partial<span className="fleet-analysis__sr-only">: observed part only</span></li>}
       {hasReference && <li><svg width="14" height="10" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="10" className="fleet-chart__reference" /></svg> P reference (0)</li>}
     </ul>}
     <ul className="fleet-chart__rows">
@@ -50,7 +77,7 @@ export default function FleetChart({ model }: { model: FleetChartModel }) {
       </li>)}
     </ul>
     <div className="fleet-chart__axis" aria-hidden="true">
-      <div className="fleet-chart__axis-plot">
+      <div className="fleet-chart__axis-plot" ref={axisRef}>
         {ticks.map((tick) => <span key={tick.value}><span className="fleet-chart__tick-mark" style={{ left: `${tick.position}%` }} /><span className={`fleet-chart__tick-label fleet-chart__tick-label--${tick.anchor}`} style={{ left: `${tick.position}%` }}>{tick.label}</span></span>)}
       </div>
     </div>

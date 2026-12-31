@@ -4096,11 +4096,12 @@ input:focus-visible {
 /* Fleet analysis (#307): compact, comparison-first. Controls reuse the Viewer selector convention. */
 .fleet-analysis__panel { container-type: inline-size; }
 .fleet-analysis__control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; }
-.fleet-analysis__control-label { flex: 0 0 3.6rem; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #526d74; }
-.fleet-analysis__controls { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.fleet-analysis__controls .start-analysis-selector__button { min-width: 44px; font-size: 0.78rem; }
-.fleet-analysis__controls .start-analysis-selector__button[aria-pressed="true"] { padding: 5px 9px; border: 2px solid #28788a; background: #d3eaee; color: #0f2d36; font-weight: 800; }
-.fleet-analysis__controls .start-analysis-selector__button[aria-pressed="true"]::before { content: "✓ "; content: "✓ " / ""; }
+.fleet-analysis__control-label { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #526d74; }
+.fleet-analysis__controls { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
+.fleet-analysis__chart-group { display: grid; gap: 3px; }
+.fleet-analysis__chart-group .fleet-analysis__controls { gap: 6px; }
+/* Reserve the selected weight in both states so changing scope/chart cannot move its neighbours. */
+.fleet-analysis__controls .start-analysis-selector__button { min-width: 44px; font-size: 0.78rem; font-weight: 700; }
 .fleet-analysis__sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fleet-analysis__explain { overflow-wrap: anywhere; }
 .fleet-analysis__matrices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 14px; margin: 6px 0; min-width: 0; }
@@ -4117,16 +4118,13 @@ input:focus-visible {
 .fleet-analysis__unit { font-weight: 400; white-space: nowrap; }
 .fleet-analysis__identity { display: flex; align-items: center; gap: 3px; min-width: 0; min-height: 28px; font-weight: 600; text-align: left; }
 .fleet-analysis__label { min-width: 0; overflow-wrap: anywhere; text-align: left; }
-.fleet-analysis__label--button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline dotted; cursor: pointer; }
+.fleet-analysis__label--button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline dotted; cursor: pointer; }
 .fleet-analysis__label--button:focus-visible { outline: 2px solid #28788a; outline-offset: 2px; }
 .fleet-analysis__notes { margin: 6px 0; font-size: 0.74rem; }
 .fleet-analysis__notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .fleet-analysis__notes li, .fleet-insights li { overflow-wrap: anywhere; }
 .fleet-insights h3 { margin: 6px 0 2px; font-size: 0.86rem; }
 .fleet-insights ul { margin: 0 0 6px; padding-left: 18px; font-size: 0.76rem; }
-@container (min-width: 34rem) {
-  .fleet-analysis__matrices { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-}
 /* Chart: rows and the axis share one grid template, so axis ticks use the bars' exact plot region. */
 .fleet-chart { --fleet-chart-cols: 7.5rem minmax(0, 1fr) 5.75rem; --fleet-chart-gap: 8px; margin: 6px 0 8px; min-width: 0; }
 .fleet-chart figcaption { font-size: 0.76rem; font-weight: 700; margin-bottom: 3px; overflow-wrap: anywhere; }
