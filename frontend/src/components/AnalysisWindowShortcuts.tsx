@@ -106,28 +106,36 @@ export function useAnalysisWindowShortcut(
   analysisWindow: AnalysisWindowRange | null,
   coveragePending = false,
 ) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = options.find((option) => option.id === selectedId
+  const [selection, setSelection] = useState<
+    { kind: 'shortcut', id: string } | { kind: 'custom', window: AnalysisWindowRange } | null
+  >(null)
+  const selected = options.find((option) => selection?.kind === 'shortcut' && option.id === selection.id
     && sameAnalysisWindow(option.window, analysisWindow)) ?? null
+  const isCustom = selection?.kind === 'custom' && sameAnalysisWindow(selection.window, analysisWindow)
   useEffect(() => {
-    if (!coveragePending && selectedId !== null && selected === null) setSelectedId(null)
-  }, [coveragePending, selectedId, selected])
-  return { selected, select: (option: AnalysisWindowShortcut | null) => setSelectedId(option?.id ?? null) }
+    if (!coveragePending && selection !== null && selected === null && !isCustom) setSelection(null)
+  }, [coveragePending, selection, selected, isCustom])
+  return {
+    selected, isCustom,
+    select: (option: AnalysisWindowShortcut | null) => setSelection(option === null ? null : { kind: 'shortcut', id: option.id }),
+    selectCustom: (window: AnalysisWindowRange) => setSelection({ kind: 'custom', window }),
+  }
 }
 
 export function AnalysisWindowShortcutSelect({
-  options, selected, isFullRange, onSelect, onSelectAll,
+  options, selected, isFullRange, isCustom = false, onSelect, onSelectAll,
 }: {
   options: AnalysisWindowShortcut[]
   selected: AnalysisWindowShortcut | null
   isFullRange: boolean
+  isCustom?: boolean
   onSelect: (option: AnalysisWindowShortcut) => void
   onSelectAll: () => void
 }) {
   if (options.length === 0) return null
   return <select className="playback-speed-select analysis-window__shortcut"
     aria-label="Analysis window shortcut"
-    value={selected?.value ?? (isFullRange ? 'all' : 'custom')}
+    value={selected?.value ?? (isFullRange && !isCustom ? 'all' : 'custom')}
     onChange={(event) => {
       if (event.target.value === 'all') onSelectAll()
       else {
@@ -136,7 +144,7 @@ export function AnalysisWindowShortcutSelect({
       }
     }}>
     <option value="all">All</option>
-    {!isFullRange && selected === null && <option value="custom" disabled>Custom</option>}
+    {(!isFullRange || isCustom) && selected === null && <option value="custom" disabled>Custom</option>}
     {options.map((option) => <option key={option.id} value={option.value}
       aria-label={option.accessibleLabel}>
       {option.label}

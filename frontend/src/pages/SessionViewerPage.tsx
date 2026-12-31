@@ -108,6 +108,7 @@ import { createSelectedManeuverHighlights } from '../utils/selectedManeuverGeome
 import { inferSessionStarts } from '../utils/sessionStarts'
 import { buildSessionRaceContexts, inferSessionRaces } from '../utils/sessionRaces'
 import { contextualSegmentOverlapsScope, projectWindSegments } from '../utils/contextualWindSegments'
+import { matchLegAfterTwdChange } from '../utils/legSelection'
 import { visibleDeduplicatedSessionStartLines } from '../utils/sessionStartLines'
 import { mergeSessionStarts } from '../utils/courseStarts'
 import { deriveStartAnalysisRows } from '../utils/startAnalysis'
@@ -1080,7 +1081,7 @@ export function SessionViewer({
     () => createSegmentTwdAtTime(modelledTwdAtTime, manualTwdDegrees),
     [manualTwdDegrees, modelledTwdAtTime],
   )
-  // P-referenced wind segments are derived only; recomputing them never moves the window.
+  // Source detection stays window-independent; explicit TWD Leg continuity is handled below.
   const windSegments = useMemo(
     () => detectWindSegments(
       primaryTrack?.samples ?? [],
@@ -1103,7 +1104,29 @@ export function SessionViewer({
     () => buildAnalysisWindowShortcuts(sessionStarts, sessionRaceContexts, contextualWindSegments, shortcutRange, primaryActivityId),
     [sessionStarts, sessionRaceContexts, contextualWindSegments, shortcutRange, primaryActivityId],
   )
-  const shortcut = useAnalysisWindowShortcut(analysisWindowShortcuts, analysisWindow, coveragePending)
+  const pendingTwdLeg = useRef<{
+    selected: Extract<AnalysisWindowShortcut, { kind: 'leg' }>
+    window: AnalysisWindowRange
+    primaryId: string
+    comparisonId: string | null
+  } | null>(null)
+  // Defer ordinary invalidation until the pending TWD action has reconciled the old explicit Leg.
+  const shortcut = useAnalysisWindowShortcut(
+    analysisWindowShortcuts, analysisWindow, coveragePending || pendingTwdLeg.current !== null,
+  )
+  useLayoutEffect(() => {
+    const pending = pendingTwdLeg.current
+    if (pending === null) return
+    pendingTwdLeg.current = null
+    if (coveragePending || pending.primaryId !== primaryActivityId || pending.comparisonId !== comparisonActivityId
+      || !sameAnalysisWindow(pending.window, analysisWindow)) return
+    const match = matchLegAfterTwdChange(pending.selected.segment, contextualWindSegments)
+    const option = match === null ? null : analysisWindowShortcuts.find(
+      (candidate) => candidate.kind === 'leg' && candidate.segment === match,
+    ) ?? null
+    if (option !== null) selectAnalysisWindowShortcut(option)
+    else if (analysisWindow !== null) shortcut.selectCustom(analysisWindow)
+  }, [manualTwdDegrees, analysisWindowShortcuts, contextualWindSegments, analysisWindow, coveragePending, primaryActivityId, comparisonActivityId])
   const scopedWindSegments = useMemo(
     () => contextualWindSegments.filter((segment) => contextualSegmentOverlapsScope(segment, windSegmentListScope)),
     [windSegmentListScope, contextualWindSegments],
@@ -1269,12 +1292,27 @@ export function SessionViewer({
   }
 
   // Shared by the map TWD control and the Wind section TWD controls (#192.3.2).
+  function rememberSelectedLegForTwdChange() {
+    pendingTwdLeg.current = shortcut.selected?.kind === 'leg' && analysisWindow !== null
+      ? { selected: shortcut.selected, window: analysisWindow, primaryId: primaryActivityId, comparisonId: comparisonActivityId }
+      : null
+  }
+
   function stepTwd(step: -5 | 5) {
+    rememberSelectedLegForTwdChange()
     setManualTwdDegrees((current) => stepViewerTwd(current ?? twdPresentation.automaticDegrees, step))
   }
 
   function resetTwd() {
+    if (manualTwdDegrees === null) return
+    rememberSelectedLegForTwdChange()
     setManualTwdDegrees(null)
+  }
+
+  function changeTwd(degrees: number) {
+    if (manualTwdDegrees === degrees) return
+    rememberSelectedLegForTwdChange()
+    setManualTwdDegrees(degrees)
   }
 
   function commitAnalysisWindowRange(requestedRange: AnalysisWindowRange): AnalysisWindowRange | null {
@@ -1286,6 +1324,7 @@ export function SessionViewer({
     )
     if (nextTimeline === null) return null
 
+    pendingTwdLeg.current = null
     shortcut.select(null)
 
     if (selectedStartInterval !== null && !windowWithinStart(nextTimeline.analysisWindow, selectedStartInterval)) {
@@ -1496,7 +1535,7 @@ export function SessionViewer({
           twdPresentation={twdPresentation}
           onTwdStep={stepTwd}
           onTwdAutomatic={resetTwd}
-          onTwdGestureCommit={setManualTwdDegrees}
+          onTwdGestureCommit={changeTwd}
           twsReference={twsReference}
           twsPresentation={twsPresentation}
           onTwsStep={(step) => setManualTwsKnots((current) => stepViewerTws(
@@ -1536,6 +1575,7 @@ export function SessionViewer({
         onSessionStartSelect={selectSessionStart}
         shortcuts={analysisWindowShortcuts}
         selectedShortcut={shortcut.selected}
+        isCustomShortcut={shortcut.isCustom}
         onShortcutSelect={selectAnalysisWindowShortcut}
         hasComparison={comparisonActivityId !== null}
         {...createAnalysisWindowSummaryMetrics(
@@ -1623,6 +1663,7 @@ export function SessionViewer({
           comparisonProgress={comparisonActivityId === null ? undefined : comparisonWindProgress}
           segments={scopedWindSegments}
           analysisWindow={analysisWindow}
+          isCustomWindow={shortcut.isCustom}
           availableRange={availableRange}
           onSegmentSelect={selectWindSegmentFromList}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}

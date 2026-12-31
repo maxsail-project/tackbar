@@ -20,6 +20,8 @@ interface WindSegmentsListProps {
   segments: WindSegment[]
   /** Actual shared Analysis Window; marks selected and partial rows independently of list scope. */
   analysisWindow: AnalysisWindowRange | null
+  /** Explicit TWD no-match fallback must not infer a selected row from equal bounds. */
+  isCustomWindow?: boolean
   availableRange?: AnalysisWindowRange | null
   /** Receives the bounds of the activated wind segment. */
   onSegmentSelect: (range: AnalysisWindowRange, segmentId?: string) => void
@@ -76,6 +78,7 @@ function matchesWindow(range: AnalysisWindowRange, analysisWindow: AnalysisWindo
 export default function WindSegmentsList({
   segments,
   analysisWindow,
+  isCustomWindow = false,
   availableRange = null,
   onSegmentSelect,
   filterResetKey,
@@ -153,7 +156,7 @@ export default function WindSegmentsList({
                 {visible.map(({ key, type, range, comparison, race, context }) => {
                   const committedRange = availableRange === null ? range
                     : commitSessionTimelineWindow(range, availableRange, availableRange.start)?.analysisWindow ?? null
-                  const current = committedRange !== null && matchesWindow(committedRange, analysisWindow)
+                  const current = !isCustomWindow && committedRange !== null && matchesWindow(committedRange, analysisWindow)
                   const partial = isPartlyOutsideWindow(range, analysisWindow)
                   const label = filterFullLabel(type)
                   const time = `${formatGpsTime(range.start)}–${formatGpsTime(range.end)}`

@@ -41,6 +41,7 @@ interface WindContextSectionProps {
   /** Whole P segments in the retained external Analysis Window scope (#291 D1, D4). */
   segments?: WindSegment[]
   analysisWindow?: AnalysisWindowRange | null
+  isCustomWindow?: boolean
   availableRange?: AnalysisWindowRange | null
   onSegmentSelect?: (range: AnalysisWindowRange, segmentId?: string) => void
   /** Changing this (the Primary Activity) resets the segment filter to All. */
@@ -176,6 +177,7 @@ export default function WindContextSection({
   comparisonProgress,
   segments = [],
   analysisWindow = null,
+  isCustomWindow = false,
   availableRange = null,
   onSegmentSelect = () => undefined,
   filterResetKey = '',
@@ -265,6 +267,7 @@ export default function WindContextSection({
         <WindSegmentsList
           segments={segments}
           analysisWindow={analysisWindow}
+          isCustomWindow={isCustomWindow}
           availableRange={availableRange}
           onSegmentSelect={onSegmentSelect}
           filterResetKey={filterResetKey}

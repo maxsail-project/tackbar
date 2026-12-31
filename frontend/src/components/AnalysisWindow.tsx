@@ -75,6 +75,7 @@ interface AnalysisWindowProps {
   /** Full-range shortcuts and explicit choice shared with panel navigation (#303.1). */
   shortcuts?: AnalysisWindowShortcut[]
   selectedShortcut?: AnalysisWindowShortcut | null
+  isCustomShortcut?: boolean
   onShortcutSelect?: (option: AnalysisWindowShortcut) => void
   hasComparison?: boolean
   primaryMetrics?: SummaryMetrics | null
@@ -475,6 +476,7 @@ export default function AnalysisWindow({
   fleetContextSelected = startGunTime !== null,
   shortcuts = [],
   selectedShortcut = null,
+  isCustomShortcut = false,
   onShortcutSelect = () => undefined,
   hasComparison,
   primaryMetrics = null,
@@ -725,6 +727,7 @@ export default function AnalysisWindow({
           <AnalysisWindowShortcutSelect
             options={shortcuts}
             selected={selectedShortcut}
+            isCustom={isCustomShortcut}
             isFullRange={isFullRange}
             onSelect={onShortcutSelect}
             onSelectAll={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, onRangeChange) }}
@@ -745,7 +748,7 @@ export default function AnalysisWindow({
             </select>
           )}
           <AnalysisWindowResetButton
-            disabled={isFullRange && !hasStartContext && selectedShortcut === null}
+            disabled={isFullRange && !hasStartContext && selectedShortcut === null && !isCustomShortcut}
             onReset={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, onRangeChange) }}
           />
         </div>

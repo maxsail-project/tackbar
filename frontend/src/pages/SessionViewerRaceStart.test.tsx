@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Race selection positions the replay at the race Start (#239), through the real
 // page, Analysis Window and map focus wiring; only the MapLibre canvas is replaced.
-import { act, type ComponentProps, type ReactNode } from 'react'
+import { act, StrictMode, type ComponentProps, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api/tackbarApi'
@@ -12,6 +12,7 @@ import { SessionViewer } from './SessionViewerPage'
 const map = vi.hoisted(() => ({
   easeTo: vi.fn(),
   playbackTime: Number.NaN,
+  onTwdGestureCommit: null as ((degrees: number) => void) | null,
 }))
 
 vi.mock('react-map-gl/maplibre', async () => {
@@ -45,6 +46,7 @@ vi.mock('../components/TrackMap', async (importOriginal) => {
     ...actual,
     default: (props: ComponentProps<typeof TrackMapComponent>) => {
       map.playbackTime = props.playbackTime
+      map.onTwdGestureCommit = props.onTwdGestureCommit ?? null
       return <actual.default {...props} />
     },
   }
@@ -105,6 +107,7 @@ beforeEach(() => {
   recorded = { a: () => true, b: () => true }
   map.easeTo.mockClear()
   map.playbackTime = Number.NaN
+  map.onTwdGestureCommit = null
   vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
     activity_id: activityId,
     samples: Array.from({ length: 901 }, (_, second) => second)
@@ -137,11 +140,12 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-async function mountViewer(accessKind: 'original' | 'temporary' = 'original', visibleSession = session) {
+async function mountViewer(accessKind: 'original' | 'temporary' = 'original', visibleSession = session, strict = false) {
   const access = accessKind === 'original'
     ? { kind: 'original' as const, token: 'test' }
     : { kind: 'temporary' as const, token: 'test', expiresAt: new Date(Date.now() + 60_000).toISOString() }
-  await act(async () => root.render(<SessionViewer access={access} session={visibleSession} />))
+  const viewer = <SessionViewer access={access} session={visibleSession} />
+  await act(async () => root.render(strict ? <StrictMode>{viewer}</StrictMode> : viewer))
   await choose('My track', 'a')
   await choose('Compare', '')
 }
@@ -158,6 +162,135 @@ async function choose(label: string, value: string) {
 const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Analysis window shortcut"]')!.value
 const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-window__play-button')!
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
+
+describe('explicit Leg continuity after Viewer TWD changes (#39/#303)', () => {
+  const windSession: SharedSessionDetail = {
+    ...session,
+    historical_conditions: {
+      weather_source: { provider: 'open-meteo' }, marine_source: null,
+      hourly: [{
+        time: new Date(at(0)).toISOString(), wind_direction_10m_deg: 0,
+        air_temperature_c: null, wind_speed_10m_kn: 10, wind_gusts_10m_kn: null,
+        cloud_cover_pct: null, wave_height_m: null, wave_direction_deg: null, wave_period_s: null,
+      }],
+    },
+  }
+  const click = async (selector: string) => {
+    const button = container.querySelector<HTMLButtonElement>(selector)
+    expect(button, selector).not.toBeNull()
+    await act(async () => button!.click())
+  }
+  const windowTimes = () => ['start', 'end'].map((edge) => container.querySelector(`.analysis-window__${edge}-time`)!.textContent)
+  const gesture = async (degrees: number) => act(async () => map.onTwdGestureCommit!(degrees))
+  const resetTwd = async () => {
+    await click('[data-wind-twd-value]')
+    await click('[aria-label="Reset TWD to automatic"]')
+  }
+  function tracks(cogAt: (second: number) => number = (second) => second < 200 ? 0 : second < 400 ? 68 : second < 600 ? 73 : 90) {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [{
+      activity_id: 'a', race_timer_events: [
+        { timestamp: new Date(at(0)).toISOString(), event_type: 3 },
+        { timestamp: new Date(at(900)).toISOString(), event_type: 4 },
+      ], line_positions: [],
+    }] })
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId,
+      samples: Array.from({ length: 901 }, (_, second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second),
+        dist: 0, sog: 5, cog: cogAt(second), hdg: 90, heel: null, trim: null,
+      })),
+    }))
+  }
+
+  it('uses the common navigation path for step/reset, preserving P/C and speed; TWS does not retarget', async () => {
+    tracks()
+    vi.mocked(api.getActivityManeuversForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId, status: 'available', detector_mode: 'HIGH', signal_basis: ['hdg'],
+      maneuvers: [{
+        start_time: new Date(at(549)).toISOString(), center_time: new Date(at(550)).toISOString(),
+        end_time: new Date(at(551)).toISOString(), duration_s: 2, heading_change_deg: 75,
+        course_change_deg: null, peak_turn_rate_deg_s: null, peak_turn_rate_time: null,
+        sog_entry_kn: 5, sog_min_kn: 4, sog_exit_kn: 5,
+      }],
+    }))
+    await mountViewer('original', windSession, true)
+    await choose('Compare', 'b')
+    await choose('Playback speed', '10')
+    await choose('Analysis window shortcut', 'R1 - Leg 2')
+    await click('#analysis-points-button')
+    await click('[data-wind-segment-filter="reaching"]')
+    await click('.analysis-window__maneuver-marker')
+    expect(map.playbackTime).toBe(at(550))
+    expect(container.querySelector('.selected-maneuvers')!.textContent).toContain('10:09:10')
+    await click('.analysis-window__play-button')
+    await click('.map-tws__chip')
+    await click('[aria-label="Increase TWS by 1 knot"]')
+    expect(raceValue()).toBe('R1 - Leg 2')
+    expect(windowTimes()).toEqual(['10:06:40', '10:15:00'])
+    expect(playButton().getAttribute('aria-pressed')).toBe('true')
+
+    await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
+    expect(raceValue()).toBe('R1 - Leg 2')
+    expect(windowTimes()).toEqual(['10:10:00', '10:15:00'])
+    expect(map.playbackTime).toBe(at(600))
+    expect(playButton().getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('.selected-maneuvers')!.textContent).not.toContain('10:09:10')
+    expect(container.querySelector('[data-estimated-leg="2"] button')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-wind-segment-filter="all"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelectorAll('[data-wind-segment]')).toHaveLength(1)
+    await resetTwd()
+    expect(raceValue()).toBe('R1 - Leg 2')
+    expect(windowTimes()).toEqual(['10:06:40', '10:15:00'])
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="My track"]')!.value).toBe('a')
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Compare"]')!.value).toBe('b')
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Playback speed"]')!.value).toBe('10')
+  })
+
+  it.each(['original', 'temporary'] as const)('retargets across merged/split Legs and sectors on %s access in StrictMode', async (accessKind) => {
+    tracks()
+    await mountViewer(accessKind, windSession, true)
+    await choose('Analysis window shortcut', 'R1 - Leg 2')
+    await click('#analysis-points-button')
+    await gesture(45)
+    expect(raceValue()).toBe('R1 - Leg 1')
+    expect(windowTimes()).toEqual(['10:00:00', '10:15:00'])
+    expect(container.querySelector('[data-wind-segment="upwind"] button')!.getAttribute('aria-pressed')).toBe('true')
+    await resetTwd()
+    expect(raceValue()).toBe('R1 - Leg 2')
+    expect(windowTimes()).toEqual(['10:06:40', '10:15:00'])
+    expect(container.querySelector('[data-wind-segment="reaching"] button')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('breaks equal elapsed overlap by the earliest new Leg', async () => {
+    tracks((second) => second < 450 ? 0 : 90)
+    await mountViewer('original', windSession, true)
+    await gesture(45)
+    await choose('Analysis window shortcut', 'R1 - Leg 1')
+    await click('#analysis-points-button')
+    await resetTwd()
+    expect(raceValue()).toBe('R1 - Leg 1')
+    expect(windowTimes()).toEqual(['10:00:00', '10:07:30'])
+  })
+
+  it('keeps the old full range as Custom when only Unclassified remains, without restoring a Leg later', async () => {
+    tracks((second) => Math.floor(second / 60) % 2 === 0 ? 0 : 65)
+    await mountViewer('original', windSession, true)
+    await choose('Analysis window shortcut', 'R1 - Leg 1')
+    await click('#analysis-points-button')
+    await gesture(355)
+    expect(raceValue()).toBe('custom')
+    expect(windowTimes()).toEqual(['10:00:00', '10:15:00'])
+    expect(container.querySelectorAll('[data-estimated-leg]')).toHaveLength(0)
+    await resetTwd()
+    expect(raceValue()).toBe('custom')
+    expect(windowTimes()).toEqual(['10:00:00', '10:15:00'])
+    expect(container.querySelector('[data-estimated-leg="1"]')).not.toBeNull()
+    expect(container.querySelector('[data-estimated-leg="1"] button')!.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector<HTMLButtonElement>('.analysis-window__reset')!.disabled).toBe(false)
+    await click('.analysis-window__reset')
+    expect(raceValue()).toBe('all')
+  })
+})
 
 describe('unified Analysis Window navigation (#303.1)', () => {
   const click = async (selector: string) => act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
