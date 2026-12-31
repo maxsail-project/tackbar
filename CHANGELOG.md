@@ -2,6 +2,58 @@
 
 All notable changes to TackBar will be documented in this file.
 
+## v0.7.40 Californian — friends to be friends
+
+### English
+
+Go beyond the selected pair when debriefing a shared sailing session: compare accumulated progress and sailing performance across the visible fleet, within the time interval you want to discuss.
+
+### Added
+
+* A new Fleet analysis panel in the Session Viewer, available for restricted Analysis Windows of at least two minutes. Choose the entire window (default) or the interval from its start to the paused replay cursor.
+* Signed Upwind and Downwind (including Reach) progress along the effective wind axis, net Total and delta versus Primary, alongside actual Distance sailed and Avg SOG. The same shared TWD control is used; distance and speed remain independent of eligible wind evidence.
+* A compact Progress and Sailing comparison, deterministic factual Insights and selectable Progress, Δ vs P, Distance sailed and Avg SOG charts on one shared snapshot. Primary and Comparison come first, followed by contextual boats in stable alphabetical order; contextual identities retain the explicit Compare action.
+* A valid paused snapshot remains visible during Play with its actual UTC interval; no calculation runs during replay. Changed inputs invalidate stale data and Pause refreshes the applicable interval. Responsive controls and charts use the Viewer conventions with explicit partial and unavailable readings.
+
+### Limitations
+
+Progress measures advance along the wind axis, not race position or distance sailed. Comparisons and Insights require comparable evidence; missing or partial observations are disclosed and gaps are not bridged. Fleet does not rank boats, infer tactics, or extend other analyses beyond their selected pair. No change to canonical sampling, authorization or backend behavior.
+
+### Issues
+
+- [#307](https://github.com/maxsail-project/tackbar/issues/307) — [#307] Introduce paused Fleet Analysis for the selected Analysis Window
+
+### Validation
+
+The five increments were implemented and reviewed separately. The owner confirmed real-Session manual acceptance PASS OK and an additional independent review without blockers. The final implementation report includes 79 focused tests, synthetic browser validation for original and temporary Viewers at 1440, 768, 375 and 320 px. The earlier analytical increment recorded a representative 135,005-sample benchmark (about 296 ms median in the reported environment, not a latency guarantee). [Feature-branch CI](https://github.com/maxsail-project/tackbar/actions/runs/52958912097) and [PR CI](https://github.com/maxsail-project/tackbar/actions/runs/52962342944) passed, including typecheck, production build and Quality Gate. The [main CI](https://github.com/maxsail-project/tackbar/actions/runs/52963036562) for `54e3d74` passed with 1,584 backend tests (2 skipped), 1,742 frontend tests (4 skipped), typecheck, production build and Quality Gate. No full product regression rerun during documentation-only release preparation.
+
+---
+
+### Español
+
+Amplía el debriefing más allá de la pareja seleccionada: compara el progreso acumulado y el rendimiento de navegación de la flota visible en el intervalo que quieras comentar.
+
+### Añadido
+
+* Nuevo panel de análisis Fleet en el Session Viewer para una Analysis Window restringida de al menos dos minutos. Permite analizar toda la ventana (opción por defecto) o desde su inicio hasta el cursor del replay en pausa.
+* Progreso con signo de ceñida (Upwind) y portantes (Downwind, incluido Reach) sobre el eje del viento efectivo, Total neto y diferencia respecto a Primary, junto con la distancia realmente navegada (Distance sailed) y la velocidad media sobre el fondo (Avg SOG). Se utiliza el mismo control TWD compartido; distancia y velocidad no dependen de que la referencia de viento sea elegible.
+* Comparación compacta en los grupos Progress y Sailing, Insights factuales deterministas y gráficos seleccionables de Progress, Δ vs P, Distance sailed y Avg SOG sobre una misma instantánea. Primary y Comparison aparecen primero, seguidos de los barcos de contexto en orden alfabético estable; sus identidades conservan la acción explícita Compare.
+* Durante Play se mantiene la última instantánea válida de pausa con su intervalo UTC real; no se recalculan métricas durante la reproducción. Los cambios en las entradas invalidan los datos obsoletos y Pause actualiza el intervalo aplicable. Controles y gráficos adaptables siguen las convenciones del Viewer e indican las lecturas parciales o no disponibles.
+
+### Limitaciones
+
+Progress mide avance sobre el eje del viento, no posición en regata ni distancia navegada. Las comparaciones y los Insights necesitan evidencia comparable; las observaciones parciales o ausentes son explícitas y no se unen tramos separados por gaps. Fleet no clasifica barcos, no infiere decisiones tácticas ni amplía los demás análisis más allá de la pareja seleccionada. No hay cambios en el muestreo canónico, la autorización ni el backend.
+
+### Issues
+
+- [#307](https://github.com/maxsail-project/tackbar/issues/307) — [#307] Introduce paused Fleet Analysis for the selected Analysis Window
+
+### Validación
+
+Los cinco incrementos se implementaron y revisaron por separado. El propietario confirmó la aceptación manual PASS OK sobre Sessions reales y una revisión independiente adicional sin bloqueantes. El informe de implementación final recoge 79 pruebas focalizadas, validación sintética en navegador para los Viewers original y temporal a 1440, 768, 375 y 320 px. El incremento analítico anterior registró un benchmark representativo de 135.005 muestras (mediana aproximada de 296 ms en el entorno reportado, sin garantía de latencia). La [CI de la rama](https://github.com/maxsail-project/tackbar/actions/runs/52958912097) y la [CI del PR](https://github.com/maxsail-project/tackbar/actions/runs/52962342944) finalizaron correctamente, incluido typecheck, build de producción y Quality Gate. La [CI de main](https://github.com/maxsail-project/tackbar/actions/runs/52963036562) para `54e3d74` pasó con 1.584 pruebas de backend (2 omitidas), 1.742 pruebas de frontend (4 omitidas), typecheck, build y Quality Gate. No se repitió la regresión completa del producto durante la preparación documental.
+
+---
+
 ## v0.7.39 Californian — Fleet Ordering
 
 ### English

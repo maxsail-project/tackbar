@@ -160,7 +160,7 @@ The Viewer offers:
   the preceding 15 seconds; line-crossing readings appear when a line exists;
 * gun-relative time marks in the shared Analysis Window and SOG, COG, HEEL and
   TRIM charts while an explicit Start is selected;
-* one compact Start, Maneuvers and Points of Sail selector for the Viewer’s
+* one compact Start, Maneuvers, Points of Sail and Fleet selector for the Viewer’s
   analysis panels;
 * SOG, COG, HEEL and TRIM signal charts and distributions;
 * Individual Analysis per Activity (SOG + COG over time, HEEL × SOG density);
@@ -173,7 +173,12 @@ The Viewer offers:
   progress along the effective wind axis when evidence supports it;
 * other visible Activities as passive fleet context on the map, in the selected
   Start's bounded Fleet metrics, and optionally as SOG curves in the shared
-  Analysis Window during explicit Start context; other analysis stays limited to two;
+  Analysis Window during explicit Start context;
+* bounded Fleet Analysis across authorized visible Activities while paused in a
+  restricted Analysis Window or its start through the paused cursor, with
+  wind-axis Progress, delta versus Primary, Distance sailed, Avg SOG,
+  factual Insights and selectable charts; other comparative analytics stay
+  limited to the selected pair;
 * optional Admin-reviewed course marks and start/finish lines shown at replay
   time.
 
@@ -467,7 +472,7 @@ El Viewer ofrece:
   las lecturas del cruce aparecen cuando existe una línea;
 * marcas de tiempo relativas al gun en la Analysis Window compartida y en
   los charts SOG, COG, HEEL y TRIM mientras se selecciona una Start explícita;
-* un selector compacto Start, Maneuvers y Points of Sail para los paneles de
+* un selector compacto Start, Maneuvers, Points of Sail y Fleet para los paneles de
   análisis del Viewer;
 * charts y distribuciones de señal SOG, COG, HEEL y TRIM;
 * Individual Analysis por Activity (SOG + COG en el tiempo, densidad HEEL × SOG);
@@ -481,8 +486,13 @@ El Viewer ofrece:
   de bordos y el avance sobre el eje de viento efectivo cuando hay evidencia;
 * otras Activities visibles como contexto pasivo de flota en el mapa, en las
   métricas Fleet limitadas a la Start seleccionada y, opcionalmente, como curvas
-  SOG en la Analysis Window compartida durante una Start explícita; el resto
-  del análisis sigue limitado a dos;
+  SOG en la Analysis Window compartida durante una Start explícita;
+* Fleet Analysis limitado a las Activities visibles autorizadas, en pausa
+  sobre una Analysis Window restringida o desde su inicio hasta el cursor
+  en pausa, con Progress sobre el eje del viento, diferencia respecto a
+  Primary, Distance sailed, Avg SOG, Insights factuales y gráficos
+  seleccionables; el resto del análisis comparativo se limita a la pareja
+  seleccionada;
 * balizas y líneas de salida y llegada de un recorrido revisado en Admin,
   cuando existen, mostradas según la hora del replay.
 
