@@ -1620,21 +1620,29 @@ input:focus-visible {
 .analysis-window__heading-copy .section-kicker { display: inline; white-space: nowrap; }
 .analysis-window__heading-copy .section-description { display: inline; margin: 0 0 0 8px; }
 
-.analysis-window__speed,
-.analysis-window__race {
+.analysis-window__speed {
   width: 58px;
+  flex: 0 0 auto;
 }
 
-/* #220: the Race select joins the header; one row stays intact at 320–375px. */
-@media (max-width: 439px) {
-  .analysis-window__heading--race .analysis-window__heading-copy .section-description { display: block; margin: 0; }
+.analysis-window__shortcut {
+  width: 176px;
+  min-width: 44px;
+  flex: 0 1 176px;
+}
+
+/* #303.1: leave room for descriptive WS labels and keep all controls reachable on mobile. */
+@media (max-width: 600px) {
+  .analysis-window__heading--shortcuts { flex-wrap: wrap; }
+  .analysis-window__heading--shortcuts .analysis-window__heading-copy .section-description { display: block; margin: 0; }
+  .analysis-window__heading--shortcuts .analysis-window__header-actions { width: 100%; justify-content: flex-end; }
 }
 
 @media (max-width: 374px) {
-  .analysis-window__heading--race { gap: 4px; }
-  .analysis-window__heading--race .analysis-window__header-actions { gap: 4px; }
-  .analysis-window__heading--race .playback-speed-select { width: 46px; padding: 0 1px; }
-  .analysis-window__heading--race .analysis-window__reset { min-width: 44px; padding-right: 6px; padding-left: 6px; }
+  .analysis-window__heading--shortcuts { gap: 4px; }
+  .analysis-window__heading--shortcuts .analysis-window__header-actions { gap: 4px; }
+  .analysis-window__heading--shortcuts .analysis-window__speed { width: 46px; padding: 0 1px; }
+  .analysis-window__heading--shortcuts .analysis-window__reset { min-width: 44px; padding-right: 6px; padding-left: 6px; }
 }
 
 .analysis-window__reset {

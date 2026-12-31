@@ -155,9 +155,140 @@ async function choose(label: string, value: string) {
   })
 }
 
-const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Race"]')!.value
+const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Analysis window shortcut"]')!.value
 const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-window__play-button')!
 const focusedLongitudes = () => map.easeTo.mock.calls.map(([options]) => options.center[0])
+
+describe('unified Analysis Window navigation (#303.1)', () => {
+  const click = async (selector: string) => act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  const shortcuts = () => container.querySelector<HTMLSelectElement>('select[aria-label="Analysis window shortcut"]')!
+  const labels = () => [...shortcuts().options].map((option) => option.textContent)
+  const windowTimes = () => ['start', 'end'].map((edge) => container.querySelector(`.analysis-window__${edge}-time`)!.textContent)
+  const closedPanels = () => [...container.querySelectorAll('.analysis-panel-selector button')]
+    .every((button) => button.getAttribute('aria-expanded') === 'false')
+
+  it.each(['original', 'temporary'] as const)('navigates Start/Race without TWD or opening panels on %s access', async (accessKind) => {
+    await mountViewer(accessKind)
+    expect(labels()).toEqual(['All', 'S1', 'R1', 'S2', 'R2'])
+    expect(closedPanels()).toBe(true)
+    await choose('Playback speed', '10')
+    await choose('Analysis window shortcut', 'S2')
+    expect(windowTimes()).toEqual(['10:08:20', '10:15:00'])
+    expect(map.playbackTime).toBe(at(GUN_2))
+    expect(container.querySelector('.analysis-window__relative-scale')).not.toBeNull()
+    expect(raceValue()).toBe('S2')
+    expect(closedPanels()).toBe(true)
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Playback speed"]')!.value).toBe('10')
+    await choose('Analysis window shortcut', 'R1')
+    expect(windowTimes()).toEqual(['10:01:40', '10:08:20'])
+    expect(map.playbackTime).toBe(at(GUN_1))
+    expect(raceValue()).toBe('R1')
+    expect(closedPanels()).toBe(true)
+    await click('.analysis-window__reset')
+    expect(windowTimes()).toEqual(['10:00:00', '10:15:00'])
+    expect(raceValue()).toBe('all')
+    await click('[data-start-analysis-row="S1"]')
+    expect(raceValue()).toBe('S1')
+    await choose('Analysis window shortcut', 'all')
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+  })
+
+  it.each(['original', 'temporary'] as const)('uses full-range WS fallback and preserves distinct header/list scope on %s access', async (accessKind) => {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [{
+      activity_id: 'a', race_timer_events: [{ timestamp: new Date(at(GUN_1)).toISOString(), event_type: 3 }], line_positions: [],
+    }] })
+    vi.mocked(api.getActivityTrackForAccess).mockImplementation(async (_access, activityId) => ({
+      activity_id: activityId,
+      samples: Array.from({ length: 901 }, (_, second) => ({
+        utc: new Date(at(second)).toISOString(), lat: 0, lon: longitude(second), dist: 1, sog: 5,
+        cog: second < 300 ? 0 : second < 600 ? 90 : second < 880 ? 180 : 0,
+        hdg: null, heel: null, trim: null,
+      })),
+    }))
+    await mountViewer(accessKind)
+    expect(labels()).toEqual(['All', 'S1']) // No Race End and no TWD.
+    await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
+    const fullLabels = ['All', 'WS1 - Upwind', 'WS2 - Reaching', 'S1', 'WS3 - Downwind', 'WS4 - Unclassified']
+    expect(labels()).toEqual(fullLabels)
+    expect(closedPanels()).toBe(true)
+    // Panel row navigation retains the population and filter, and synchronizes the header.
+    await click('#analysis-points-button')
+    await click('[data-wind-segment-filter="reaching"]')
+    await click('[data-wind-segment="reaching"] button')
+    expect(raceValue()).toBe('WS2 - Reaching')
+    expect(container.querySelectorAll('[data-wind-segment]')).toHaveLength(1)
+    expect(container.querySelector('[data-wind-segment-filter="downwind"]')!.textContent).toContain('1')
+    expect(container.querySelector('[data-wind-segment-filter="reaching"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(labels()).toEqual(fullLabels)
+    // Header activation is external navigation: scope is replaced and type resets to All.
+    await choose('Analysis window shortcut', 'WS3 - Downwind')
+    expect(windowTimes()).toEqual(['10:10:00', '10:14:40'])
+    expect(container.querySelector('[data-wind-segment-filter="all"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelectorAll('[data-wind-segment]')).toHaveLength(1)
+    expect(raceValue()).toBe('WS3 - Downwind')
+    expect(labels()).toEqual(fullLabels)
+    await choose('Analysis window shortcut', 'WS4 - Unclassified')
+    expect(windowTimes()).toEqual(['10:14:40', '10:15:00'])
+    expect(container.querySelector('[data-wind-segment="unclassified"] button')!.getAttribute('aria-pressed')).toBe('true')
+    // Losing the reference removes WS evidence, without moving the actual window or restoring a stale choice.
+    await click('[data-wind-twd-value]')
+    await click('[aria-label="Reset TWD to automatic"]')
+    expect(labels()).toEqual(['All', 'Custom', 'S1'])
+    expect(raceValue()).toBe('custom')
+    expect(windowTimes()).toEqual(['10:14:40', '10:15:00'])
+    await click('[aria-label="Adjust TWD 5 degrees clockwise"]')
+    expect(raceValue()).toBe('custom')
+    expect(labels()).toContain('WS4 - Unclassified')
+  })
+
+  it('omits the selector without shortcut evidence, while Reset remains available', async () => {
+    vi.mocked(api.getSessionRaceTimerEventsForAccess).mockResolvedValue({ activities: [] })
+    await mountViewer()
+    expect(shortcuts()).toBeNull()
+    expect(container.querySelector('.analysis-window__reset')).not.toBeNull()
+  })
+
+  it('shows Custom after brushing an explicit Start, retaining its compatible gun context', async () => {
+    await mountViewer()
+    await choose('Analysis window shortcut', 'S1')
+    const timeline = container.querySelector<HTMLDivElement>('.analysis-window__timeline')!
+    Object.assign(timeline, {
+      getBoundingClientRect: () => ({ left: 0, right: 420 }),
+      setPointerCapture: vi.fn(), hasPointerCapture: () => true,
+    })
+    for (const [type, clientX] of [['pointerdown', 100], ['pointermove', 200], ['pointerup', 200]] as const) {
+      const event = new Event(type, { bubbles: true })
+      Object.assign(event, { isPrimary: true, pointerType: 'touch', button: 0, pointerId: 1, clientX })
+      await act(async () => timeline.dispatchEvent(event))
+    }
+    expect(raceValue()).toBe('custom')
+    expect(windowTimes()).toEqual(['10:03:20', '10:05:00'])
+    expect(container.querySelector('.analysis-window__relative-scale')).not.toBeNull()
+    expect(closedPanels()).toBe(true)
+    await click('.analysis-window__reset')
+    expect(raceValue()).toBe('all')
+    expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
+  })
+
+  it('invalidates a frozen Fleet snapshot when header navigation commits a new window', async () => {
+    await mountViewer()
+    await choose('Analysis window shortcut', 'S1')
+    await click('#analysis-fleet-button')
+    const panel = () => container.querySelector('#analysis-fleet-panel')!
+    expect(panel().querySelector('[data-fleet-snapshot]')!.getAttribute('data-fleet-snapshot')).toBe('live')
+    expect(panel().textContent).toContain('10:01:40–10:08:40 UTC')
+    await click('.analysis-window__play-button')
+    expect(panel().querySelector('[data-fleet-snapshot]')!.getAttribute('data-fleet-snapshot')).toBe('frozen')
+    await choose('Analysis window shortcut', 'R2')
+    expect(playButton().getAttribute('aria-pressed')).toBe('false')
+    expect(panel().querySelector('[data-fleet-snapshot]')!.getAttribute('data-fleet-snapshot')).toBe('live')
+    expect(panel().textContent).toContain('10:08:20–10:14:40 UTC')
+    expect(panel().textContent).not.toContain('10:01:40–10:08:40 UTC')
+    await choose('Analysis window shortcut', 'all')
+    expect(panel().querySelector('[data-fleet-snapshot]')).toBeNull()
+    expect(panel().textContent).toContain('Select an Analysis Window')
+  })
+})
 
 describe('Race selection positions the replay at the race Start (#239)', () => {
   it('adds only contextual SOG after Fleet activation and reconciles Comparison without moving replay', async () => {
@@ -255,7 +386,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
 
   it('does not show relative marks for passive single-gun selection', async () => {
     await mountViewer()
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('.analysis-window__relative-scale')).toBeNull()
   })
@@ -320,7 +451,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     expect(playButton().getAttribute('aria-pressed')).toBe('true')
     map.easeTo.mockClear()
 
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     expect(container.querySelectorAll('[data-start-analysis-row]')).toHaveLength(2)
     expect(container.querySelector('[data-start-analysis-row="S1"]')!.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('[data-start-selected-header]')).not.toBeNull()
@@ -332,7 +463,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
 
     // The second race window starts after the current playback time: the seek must be
     // clamped against the newly committed window, not the previous one.
-    await choose('Race', 'R2')
+    await choose('Analysis window shortcut', 'R2')
     expect(map.playbackTime).toBe(at(GUN_2))
     expect(raceValue()).toBe('R2')
     expect(focusedLongitudes()).toEqual([longitude(GUN_1), longitude(GUN_2)])
@@ -369,7 +500,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
       : Promise.resolve(makeTrack('a')))
 
     await mountViewer()
-    await choose('Race', 'R4')
+    await choose('Analysis window shortcut', 'R4')
     expect(raceValue()).toBe('R4')
     await choose('My track', 'b')
     expect(raceValue()).toBe('R4')
@@ -382,10 +513,10 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     await mountViewer()
     await choose('Compare', 'b')
     // Leave the playback time later than R1 first, so keeping it inside would not pass.
-    await choose('Race', 'R2')
+    await choose('Analysis window shortcut', 'R2')
     map.easeTo.mockClear()
 
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     expect(map.playbackTime).toBe(at(GUN_1 + 20))
     expect(raceValue()).toBe('R1')
     expect(focusedLongitudes()).toEqual([longitude(GUN_1 + 20)])
@@ -396,7 +527,7 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
     await mountViewer()
     map.easeTo.mockClear()
 
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     expect(map.playbackTime).toBe(at(GUN_1))
     expect(raceValue()).toBe('R1')
     expect(map.easeTo).not.toHaveBeenCalled()
@@ -404,10 +535,10 @@ describe('Race selection positions the replay at the race Start (#239)', () => {
 
   it('leaves All unchanged: full range, playback time kept, no map focus', async () => {
     await mountViewer()
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     map.easeTo.mockClear()
 
-    await choose('Race', 'all')
+    await choose('Analysis window shortcut', 'all')
     expect(raceValue()).toBe('all')
     expect(map.playbackTime).toBe(at(GUN_1))
     expect(map.easeTo).not.toHaveBeenCalled()

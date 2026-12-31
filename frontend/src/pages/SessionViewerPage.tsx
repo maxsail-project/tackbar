@@ -20,6 +20,12 @@ import ActivitySelector from '../components/ActivitySelector'
 import AnalysisWindow, {
   type AnalysisWindowReplay,
 } from '../components/AnalysisWindow'
+import {
+  buildAnalysisWindowShortcuts,
+  sameAnalysisWindow,
+  useAnalysisWindowShortcut,
+  type AnalysisWindowShortcut,
+} from '../components/AnalysisWindowShortcuts'
 import ComparisonTable from '../components/ComparisonTable'
 import IndividualAnalysis from '../components/IndividualAnalysis'
 import MetricChart from '../components/MetricChart'
@@ -1082,6 +1088,13 @@ export function SessionViewer({
     ),
     [availableRange, primaryTrack, segmentTwdAtTime],
   )
+  const shortcutRange = primaryPending && lastReconciliation !== null
+    ? lastReconciliation.availableRange : availableRange
+  const analysisWindowShortcuts = useMemo(
+    () => buildAnalysisWindowShortcuts(sessionStarts, sessionRaces, windSegments, shortcutRange, primaryActivityId),
+    [sessionStarts, sessionRaces, windSegments, shortcutRange, primaryActivityId],
+  )
+  const shortcut = useAnalysisWindowShortcut(analysisWindowShortcuts, analysisWindow, coveragePending)
   const scopedWindSegments = useMemo(
     () => windSegmentListScope === null ? [] : windSegments.filter((segment) => (
       segment.start < windSegmentListScope.end && segment.end > windSegmentListScope.start
@@ -1266,6 +1279,8 @@ export function SessionViewer({
     )
     if (nextTimeline === null) return null
 
+    shortcut.select(null)
+
     if (selectedStartInterval !== null && !windowWithinStart(nextTimeline.analysisWindow, selectedStartInterval)) {
       setSelectedStart(null)
     }
@@ -1295,7 +1310,26 @@ export function SessionViewer({
     if (interval === undefined) return
     commitExternalAnalysisWindowRange({ start: interval.start, end: interval.end })
     setSelectedStart(start)
+    shortcut.select(analysisWindowShortcuts.find((option) => option.kind === 'start'
+      && option.start.label === start.label && option.start.time === start.time) ?? null)
     selectSessionStart(start, interval)
+  }
+
+  function selectAnalysisWindowShortcut(option: AnalysisWindowShortcut) {
+    if (option.kind === 'start') {
+      selectStartFromSummary(option.start)
+      return
+    }
+    commitExternalAnalysisWindowRange(option.kind === 'race' ? option.race.window : option.window)
+    shortcut.select(option)
+    if (option.kind === 'race') selectSessionStart({ time: option.race.startTime }, option.window)
+  }
+
+  function selectWindSegmentFromList(range: AnalysisWindowRange) {
+    const committed = commitAnalysisWindowRange(range)
+    if (committed === null) return
+    shortcut.select(analysisWindowShortcuts.find((option) => option.kind === 'windSegment'
+      && sameAnalysisWindow(option.window, committed)) ?? null)
   }
 
   function openSharePanel() {
@@ -1492,8 +1526,9 @@ export function SessionViewer({
         startGunTime={activeStart?.time ?? null}
         fleetContextSelected={selectedStart !== null}
         onSessionStartSelect={selectSessionStart}
-        onRaceStartSelect={selectSessionStart}
-        sessionRaces={sessionRaces}
+        shortcuts={analysisWindowShortcuts}
+        selectedShortcut={shortcut.selected}
+        onShortcutSelect={selectAnalysisWindowShortcut}
         hasComparison={comparisonActivityId !== null}
         {...createAnalysisWindowSummaryMetrics(
           primarySummaryMetrics,
@@ -1581,7 +1616,7 @@ export function SessionViewer({
           segments={scopedWindSegments}
           sessionRaces={sessionRaces}
           analysisWindow={analysisWindow}
-          onSegmentSelect={(range) => commitAnalysisWindowRange({ start: range.start, end: range.end })}
+          onSegmentSelect={selectWindSegmentFromList}
           filterResetKey={`${primaryActivityId}:${windSegmentFilterResetToken}`}
           comparisonSegmentClassifications={comparisonSegmentClassifications}
           onTwdStep={stepTwd}

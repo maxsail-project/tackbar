@@ -179,7 +179,7 @@ async function gesture(fromX: number, toX = fromX) {
   }
 }
 
-const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Race"]')!.value
+const raceValue = () => container.querySelector<HTMLSelectElement>('select[aria-label="Analysis window shortcut"]')!.value
 const playButton = () => container.querySelector<HTMLButtonElement>('.analysis-window__play-button')!
 const windowSummary = () => container.querySelector('.analysis-window__summary-row')!.textContent
 const selectedRecords = () => container.querySelector('.selected-maneuvers')!.textContent
@@ -203,7 +203,7 @@ describe('SOG timeline tap on the Viewer (#247)', () => {
 
   it('keeps the Analysis Window, Race selection and selected maneuver records', async () => {
     await mountViewer()
-    await choose('Race', 'R1')
+    await choose('Analysis window shortcut', 'R1')
     // R1 is [100 s, 800 s]; select its maneuver through the marker first.
     await act(async () => container.querySelector<HTMLButtonElement>('.analysis-window__maneuver-marker')!.click())
     const windowBefore = windowSummary()

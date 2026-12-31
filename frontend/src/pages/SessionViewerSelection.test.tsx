@@ -9,6 +9,7 @@ import type { HistoricalConditionsSample, SharedSessionDetail } from '../types/s
 import type { ActivityTrack } from '../types/track'
 import type { DisplayManeuver } from '../utils/maneuverEvents'
 import type { SelectedManeuverHighlight } from '../utils/selectedManeuverGeometry'
+import type { AnalysisWindowShortcut } from '../components/AnalysisWindowShortcuts'
 import type { TwdReference } from '../utils/twdReference'
 import type { TwdPresentation } from '../utils/twdPresentation'
 import type { TwsPresentation, TwsReference } from '../utils/twsReference'
@@ -86,12 +87,13 @@ vi.mock('../components/ManeuverEventTable', () => ({
 }))
 vi.mock('../components/AnalysisWindow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../components/AnalysisWindow')>()),
-  default: ({ maneuvers, sessionStarts, sessionRaces = [], analysisWindow, availableRange, comparisonSamples = [], fleetSogActivities = [], onManeuverSelect, onSessionStartSelect, onRangeChange, replay }: {
+  default: ({ maneuvers, sessionStarts, shortcuts = [], onShortcutSelect, analysisWindow, availableRange, comparisonSamples = [], fleetSogActivities = [], onManeuverSelect, onSessionStartSelect, onRangeChange, replay }: {
     maneuvers: DisplayManeuver[]
     comparisonSamples?: unknown[]
     fleetSogActivities?: { id: string, visibleSamples: unknown[] }[]
     sessionStarts: { label: string, time: number, activityIds: string[] }[]
-    sessionRaces?: { label: string, window: { start: number, end: number } }[]
+    shortcuts?: AnalysisWindowShortcut[]
+    onShortcutSelect: (option: AnalysisWindowShortcut) => void
     analysisWindow: { start: number, end: number } | null
     availableRange: { start: number, end: number } | null
     onManeuverSelect: (event: DisplayManeuver) => void
@@ -103,7 +105,7 @@ vi.mock('../components/AnalysisWindow', async (importOriginal) => ({
     {maneuvers.map((event) => <button key={`${event.activityRole}:${event.centerTimeMs}`} type="button" data-marker={event.centerTimeMs} onClick={() => onManeuverSelect(event)}>Timeline event</button>)}
     {sessionStarts.filter((start) => analysisWindow && start.time >= analysisWindow.start && start.time <= analysisWindow.end)
       .map((start) => <button key={start.label} type="button" data-start={start.label} data-start-time={start.time} onClick={() => onSessionStartSelect(start)}>{start.label}</button>)}
-    {sessionRaces.map((race) => <button key={race.label} type="button" data-race={race.label} onClick={() => onRangeChange(race.window)}>{race.label}</button>)}
+    {shortcuts.filter((option) => option.kind === 'race').map((option) => <button key={option.id} type="button" data-race={option.label} onClick={() => onShortcutSelect(option)}>{option.label}</button>)}
     <button type="button" data-change-window onClick={() => onRangeChange({ start: start + 1_000, end: start + 9_000 })}>Change window</button>
     <button type="button" data-narrow-window onClick={() => onRangeChange({ start: start + 7_000, end: start + 10_000 })}>Narrow window</button>
     <button type="button" data-boundary-window onClick={() => onRangeChange({ start: start + 201_000, end: start + 400_000 })}>Boundary window</button>

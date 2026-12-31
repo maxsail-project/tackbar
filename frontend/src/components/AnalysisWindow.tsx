@@ -10,10 +10,7 @@ import { ACTIVITY_COLORS } from '../config/activityColors'
 import type { TrackSample } from '../types/track'
 import type { SummaryMetrics } from '../utils/summaryMetrics'
 import type { AnalysisWindowRange } from '../utils/analysisWindow'
-import {
-  commitSessionTimelineWindow,
-  resolveAnalysisWindowBrushRange,
-} from '../utils/analysisWindow'
+import { resolveAnalysisWindowBrushRange } from '../utils/analysisWindow'
 import {
   resolveTemporalPointerTimestamp,
   startTemporalPointerSelection,
@@ -33,7 +30,7 @@ import {
 } from '../utils/sogTimeline'
 import type { DisplayManeuver } from '../utils/maneuverEvents'
 import { sessionStartsInWindow, type InferredSessionStart } from '../utils/sessionStarts'
-import type { InferredSessionRace } from '../utils/sessionRaces'
+import { AnalysisWindowShortcutSelect, type AnalysisWindowShortcut } from './AnalysisWindowShortcuts'
 import { buildStartTimelineTicks, startTimelineLabelOffsets } from '../utils/startTimeline'
 import { formatAverageSog } from '../utils/metricPresentation'
 import { formatSog } from '../utils/numberFormat'
@@ -75,8 +72,10 @@ interface AnalysisWindowProps {
   startGunTime?: number | null
   /** Retain the Fleet preference while a selected Start awaits range reconciliation. */
   fleetContextSelected?: boolean
-  /** Ephemeral race shortcuts for the header Race control (#220). */
-  sessionRaces?: InferredSessionRace[]
+  /** Full-range shortcuts and explicit choice shared with panel navigation (#303.1). */
+  shortcuts?: AnalysisWindowShortcut[]
+  selectedShortcut?: AnalysisWindowShortcut | null
+  onShortcutSelect?: (option: AnalysisWindowShortcut) => void
   hasComparison?: boolean
   primaryMetrics?: SummaryMetrics | null
   comparisonMetrics?: SummaryMetrics | null
@@ -87,15 +86,13 @@ interface AnalysisWindowProps {
   primaryGaps?: TrackGap[]
   comparisonGaps?: TrackGap[]
   onRangeChange: (requestedRange: AnalysisWindowRange) => void
-  /** Reset and Race All leave an explicit Start context. */
+  /** Reset and All leave an explicit Start context. */
   onLeaveStartContext?: () => void
   hasStartContext?: boolean
   onManeuverSelect?: (event: DisplayManeuver) => void
   onSessionStartSelect?: (start: InferredSessionStart) => void
   /** Plain timeline tap away from every Start and maneuver, at a UTC time in the window (#247). */
   onTimelineTap?: (time: number) => void
-  /** Seek to a selected race's Start, after its window was requested (#239). */
-  onRaceStartSelect?: (start: { time: number }, raceWindow: AnalysisWindowRange) => void
 }
 
 export function formatAnalysisWindowDuration(durationMilliseconds: number) {
@@ -263,69 +260,9 @@ export function requestAnalysisWindowReset(
   onRangeChange(availableRange)
 }
 
-export interface AnalysisWindowRaceOption {
-  race: InferredSessionRace
-  /** Race window after the existing window-change clamping to the available range. */
-  window: AnalysisWindowRange
-}
-
-/** Races whose window, clamped by the existing window-change path, is selectable here. */
-export function resolveAnalysisWindowRaceOptions(
-  races: InferredSessionRace[],
-  availableRange: AnalysisWindowRange | null,
-): AnalysisWindowRaceOption[] {
-  if (availableRange === null) return []
-  return races.flatMap((race) => {
-    // Playback time does not affect the clamped bounds.
-    const committed = commitSessionTimelineWindow(race.window, availableRange, availableRange.start)
-    return committed === null ? [] : [{ race, window: committed.analysisWindow }]
-  })
-}
-
-const ALL_RACES_VALUE = 'all'
-
-/**
- * Compact native Race select (#220 D4-rev): `All`, `R1`…`RN`, no visible label. It shows a
- * race only while the Analysis Window equals that race's clamped bounds.
- */
-export function AnalysisWindowRaceSelect({
-  options,
-  selectedLabel,
-  onSelectRace,
-  onSelectAll,
-}: {
-  options: AnalysisWindowRaceOption[]
-  selectedLabel: string | null
-  onSelectRace: (option: AnalysisWindowRaceOption) => void
-  onSelectAll: () => void
-}) {
-  if (options.length === 0) return null
-  return (
-    <select
-      className="playback-speed-select analysis-window__race"
-      value={selectedLabel ?? ALL_RACES_VALUE}
-      onChange={(event) => {
-        const option = options.find(({ race }) => race.label === event.target.value)
-        if (option === undefined) onSelectAll()
-        else onSelectRace(option)
-      }}
-      aria-label="Race"
-    >
-      <option value={ALL_RACES_VALUE}>All</option>
-      {options.map(({ race }) => (
-        <option key={race.label} value={race.label}>{race.label}</option>
-      ))}
-    </select>
-  )
-}
-
 function maneuversInWindow(maneuvers: DisplayManeuver[], range: AnalysisWindowRange) {
   return maneuvers.filter((event) => event.centerTimeMs >= range.start
     && event.centerTimeMs <= range.end)
-}
-
-function sameAnalysisWindow(first: AnalysisWindowRange, second: AnalysisWindowRange | null) {
-  return second !== null && first.start === second.start && first.end === second.end
 }
 
 export function AnalysisWindowManeuverMarker({
@@ -536,7 +473,9 @@ export default function AnalysisWindow({
   sessionStarts = [],
   startGunTime = null,
   fleetContextSelected = startGunTime !== null,
-  sessionRaces = [],
+  shortcuts = [],
+  selectedShortcut = null,
+  onShortcutSelect = () => undefined,
   hasComparison,
   primaryMetrics = null,
   comparisonMetrics = null,
@@ -551,7 +490,6 @@ export default function AnalysisWindow({
   onManeuverSelect = () => undefined,
   onSessionStartSelect = () => undefined,
   onTimelineTap = () => undefined,
-  onRaceStartSelect = () => undefined,
 }: AnalysisWindowProps) {
   const [pointerSelection, setPointerSelection] = useState<TemporalPointerSelection | null>(null)
   const [fleetEnabled, setFleetEnabled] = useState(false)
@@ -563,20 +501,6 @@ export default function AnalysisWindow({
   const completedGestureWasDragRef = useRef(false)
   // False once a gesture cannot be a timeline tap: marker or Start control, other button, or drag.
   const pointerCanTapRef = useRef(false)
-  const [selectedRace, setSelectedRace] = useState<Pick<InferredSessionRace, 'label' | 'startTime' | 'endTime'> | null>(null)
-  const raceOptions = useMemo(
-    () => resolveAnalysisWindowRaceOptions(sessionRaces, availableRange),
-    [availableRange, sessionRaces],
-  )
-  // Revalidate the chosen race itself, not just its label: Starts can be renumbered when
-  // visible Activities or courses change. A changed window also invalidates the choice.
-  const activeRaceLabel = raceOptions.find(({ race, window: raceWindow }) => race.label === selectedRace?.label
-    && race.startTime === selectedRace.startTime
-    && race.endTime === selectedRace.endTime
-    && sameAnalysisWindow(raceWindow, analysisWindow))?.race.label ?? null
-  useEffect(() => {
-    if (selectedRace !== null && activeRaceLabel === null) setSelectedRace(null)
-  }, [activeRaceLabel, selectedRace])
   const displayRange = analysisWindow
   const showFleetSog = fleetEnabled && startGunTime !== null
   useEffect(() => {
@@ -629,12 +553,6 @@ export default function AnalysisWindow({
     observer.observe(timeline)
     return () => observer.disconnect()
   }, [availableRange, analysisWindow])
-
-  // Drag, Reset and `All` leave the selected race even when the window bounds coincide.
-  function changeRangeClearingRace(requestedRange: AnalysisWindowRange) {
-    setSelectedRace(null)
-    onRangeChange(requestedRange)
-  }
 
   function updatePointerSelection(nextSelection: TemporalPointerSelection | null) {
     pointerSelectionRef.current = nextSelection
@@ -705,7 +623,7 @@ export default function AnalysisWindow({
       completed,
       pointerStartClientXRef.current,
       event.clientX,
-      changeRangeClearingRace,
+      onRangeChange,
     )
     pointerStartClientXRef.current = null
     pointerStartedOnMarkerRef.current = false
@@ -791,7 +709,7 @@ export default function AnalysisWindow({
 
   return (
     <section className="content-section analysis-window" aria-labelledby="analysis-window-title">
-      <div className={`section-heading${raceOptions.length > 0 ? ' analysis-window__heading--race' : ''}${startGunTime !== null ? ' analysis-window__heading--fleet' : ''}`}>
+      <div className={`section-heading${shortcuts.length > 0 ? ' analysis-window__heading--shortcuts' : ''}${startGunTime !== null ? ' analysis-window__heading--fleet' : ''}`}>
         <div className="analysis-window__heading-copy">
           <p className="section-kicker" id="analysis-window-title">Analysis window</p>
           <span className="section-description">Drag SOG to select interval</span>
@@ -804,15 +722,12 @@ export default function AnalysisWindow({
               Fleet
             </button>
           )}
-          <AnalysisWindowRaceSelect
-            options={raceOptions}
-            selectedLabel={activeRaceLabel}
-            onSelectRace={({ race, window: raceWindow }) => {
-              setSelectedRace({ label: race.label, startTime: race.startTime, endTime: race.endTime })
-              onRangeChange(race.window)
-              onRaceStartSelect({ time: race.startTime }, raceWindow)
-            }}
-            onSelectAll={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
+          <AnalysisWindowShortcutSelect
+            options={shortcuts}
+            selected={selectedShortcut}
+            isFullRange={isFullRange}
+            onSelect={onShortcutSelect}
+            onSelectAll={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, onRangeChange) }}
           />
           {replay && (
             <select
@@ -830,8 +745,8 @@ export default function AnalysisWindow({
             </select>
           )}
           <AnalysisWindowResetButton
-            disabled={isFullRange && !hasStartContext}
-            onReset={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, changeRangeClearingRace) }}
+            disabled={isFullRange && !hasStartContext && selectedShortcut === null}
+            onReset={() => { onLeaveStartContext(); requestAnalysisWindowReset(availableRange, onRangeChange) }}
           />
         </div>
       </div>
